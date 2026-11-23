@@ -91,7 +91,11 @@ def init_app(app):
 
     @app.cli.command("init-db")
     def init_db_command():
-        """首次创建九张空表；再次运行只检查版本，不删除任何数据。"""
+        """初始化表结构，补齐库存分类并保留现有数据。"""
+        from app.services.stock_seed import seed_categories
+
         created = initialize_database()
-        click.echo("Database initialized (schema v1)." if created else "Database already initialized; unchanged.")
+        with transaction() as connection:
+            seed_categories(connection)
+        click.echo("Database initialized." if created else "Database ready. Inventory categories checked.")
 

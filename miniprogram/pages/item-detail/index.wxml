@@ -1,4 +1,32 @@
 <view class="page">
-  <page-header title="批次详情" subtitle="查看食品或药品的批次信息" />
-  <module-placeholder title="批次信息" description="查看库存、日期、开封状态和处理记录。" />
+  <state-panel state="{{state}}" message="{{message}}" bind:retry="load" />
+  <block wx:if="{{item}}">
+    <page-header title="{{item.name}}" subtitle="{{item.category_name}} · 批次 #{{item.item_id}}" />
+    <view class="card">
+      <view class="section-title">{{item.quantity}} {{item.display_unit}} · {{item.statusText}}</view>
+      <view>{{item.dateText}}　{{item.effective_expiry || '截止日期待确认'}}</view>
+      <view wx:if="{{item.days_left !== null}}">距有效截止日 {{item.days_left}} 天</view>
+      <view>{{item.kindText}}日期　{{item.production_or_purchase_date}}</view>
+      <view>包装到期日　{{item.package_expiry}}</view>
+      <view>开封日期　{{item.opened_date || '未开封'}}</view>
+      <view wx:if="{{item.opened_date}}">开封期限　{{item.opened_days ? item.opened_days + ' 天' : item.ruleText}}</view>
+      <view>存放位置　{{item.storage_location || '未填写'}}</view>
+      <view>储存说明　{{item.storage_condition || '未填写'}}</view>
+      <block wx:if="{{item.item_type === 'MEDICINE'}}">
+        <view>批号　{{item.batch_no || '未填写'}}</view><view>剂型　{{item.dosage_form || '未填写'}}</view>
+        <view>最低库存　{{item.min_stock}} {{item.display_unit}}</view>
+      </block>
+      <view wx:if="{{item.level}}">风险等级　{{item.level}}</view>
+      <view wx:if="{{!item.refresh_completed}}" class="muted">风险与提醒尚未更新</view>
+      <view wx:if="{{item.has_pending_plan}}">此批次有未完成的食品计划，请核对安排。</view>
+    </view>
+    <button class="secondary-button" data-mode="edit" bindtap="open">编辑批次</button>
+    <button wx:if="{{item.quantity > 0}}" class="secondary-button" data-mode="OPEN" bindtap="open">{{item.opened_date ? '更正开封信息' : '登记开封'}}</button>
+    <button wx:if="{{item.quantity && item.item_type === 'FOOD'}}" class="primary-button" data-mode="CONSUME" bindtap="open">登记食用</button>
+    <button wx:if="{{item.canTake}}" class="primary-button" data-mode="TAKE" bindtap="open">登记领用</button>
+    <button wx:if="{{item.item_type === 'MEDICINE' && item.stock_status === 'ACTIVE'}}" class="secondary-button" data-mode="STOP" bindtap="open">停用</button>
+    <button wx:if="{{item.quantity > 0}}" class="secondary-button" data-mode="DISCARD" bindtap="open">登记丢弃</button>
+    <button class="secondary-button" data-mode="events" bindtap="open">查看库存记录</button>
+    <button wx:if="{{!item.refresh_completed}}" class="secondary-button" bindtap="load">重新加载详情</button>
+  </block>
 </view>

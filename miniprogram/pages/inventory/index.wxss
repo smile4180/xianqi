@@ -1,3 +1,5 @@
 .tabs { display: flex; padding: 8rpx; background: #e9eee5; border-radius: 20rpx; margin-bottom: 28rpx; }
 .tab { flex: 1; margin: 0; background: transparent; border-radius: 16rpx; color: #6d7a71; }
 .tab.active { background: #fff; color: #28664b; font-weight: 600; }
+.batch { width: 100%; margin-top: 20rpx; padding: 24rpx; background: white; text-align: left; line-height: 1.6; }
+.filters picker, .card input { padding: 16rpx 0; border-bottom: 1rpx solid #e5ebe2; }

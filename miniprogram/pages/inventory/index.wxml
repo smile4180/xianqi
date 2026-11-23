@@ -1,9 +1,30 @@
 <view class="page">
-  <page-header title="库存" subtitle="食品与药品分开记录，按批次查看" />
+  <page-header title="库存" />
   <view class="tabs">
     <button class="tab {{itemType === 'FOOD' ? 'active' : ''}}" data-type="FOOD" bindtap="changeType">食品</button>
     <button class="tab {{itemType === 'MEDICINE' ? 'active' : ''}}" data-type="MEDICINE" bindtap="changeType">药品</button>
   </view>
-  <module-placeholder wx:if="{{itemType === 'FOOD'}}" title="食品库存" description="食品建档、开封记录、期限与食用或丢弃记录。" />
-  <module-placeholder wx:else title="药品库存" description="药品批次、开封期限、领用、停用与处置记录。" />
+  <view class="card">
+    <input placeholder="按名称搜索批次" value="{{filters.name}}" data-key="name" bindinput="input" confirm-type="search" bindconfirm="load" />
+    <button size="mini" bindtap="load">查询</button>
+    <button size="mini" bindtap="toggleFilters">{{advanced ? '收起筛选' : '更多筛选'}}</button>
+    <button size="mini" bindtap="reset">清除</button>
+    <view wx:if="{{advanced}}" class="filters">
+      <picker range="{{categories}}" range-key="category_name" data-source="categories" data-key="category_id" bindchange="pick">分类 · {{categoryText}}</picker>
+      <input placeholder="存放位置" data-key="storage_location" value="{{filters.storage_location}}" bindinput="input" bindconfirm="load" />
+      <input wx:if="{{itemType === 'MEDICINE'}}" placeholder="剂型" data-key="dosage_form" value="{{filters.dosage_form}}" bindinput="input" bindconfirm="load" />
+      <picker wx:else range="{{openedLabels}}" data-source="openedValues" data-key="opened" bindchange="pick">开封 · {{filters.opened === 'true' ? '已开封' : filters.opened === 'false' ? '未开封' : '全部'}}</picker>
+      <picker range="{{stockLabels}}" data-source="states" data-key="stock_status" bindchange="pick">库存状态 · {{statusText || '全部'}}</picker>
+      <picker range="{{dateLabels}}" data-source="dates" data-key="date_state" bindchange="pick">日期状态 · {{dateText || '全部'}}</picker>
+      <picker range="{{levelLabels}}" data-source="levels" data-key="level" bindchange="pick">风险等级 · {{filters.level || '全部'}}</picker>
+    </view>
+  </view>
+  <button class="primary-button" bindtap="create">新增{{itemType === 'FOOD' ? '食品' : '药品'}}批次</button>
+  <state-panel state="{{state}}" message="{{message}}" bind:retry="load" />
+  <view wx:if="{{state === 'idle' && !items.length}}" class="card">没有符合条件的批次</view>
+  <button wx:for="{{items}}" wx:key="item_id" class="batch" data-id="{{item.item_id}}" bindtap="detail">
+    <view>{{item.name}} · {{item.quantity}} {{item.display_unit}}</view>
+    <view class="muted">#{{item.item_id}}　{{item.category_name}}　{{item.statusText}}　{{item.dateText}}</view>
+    <view class="muted">有效截止日　{{item.effective_expiry || '待确认'}}　{{item.storage_location}}</view>
+  </button>
 </view>

@@ -11,7 +11,8 @@ bp = Blueprint("system", __name__, url_prefix="/api")
 def health():
     verify_database()
     return success({
-        "service": "xqqj", "status": "ok", "stage": "scaffold",
+        "service": "xqqj", "status": "ok", "stage": "inventory",
+        "implemented_modules": ["foodstock", "medicinestock"],
         "schema_version": 1, "calculation_date": today(), "server_time": now(),
         "timezone": current_app.config["TIMEZONE"],
         "business_modules_implemented": False,

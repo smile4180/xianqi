@@ -1,40 +1,42 @@
-"""食品库存与生命周期的用例入口，尚未实现。"""
-from app.commonbase.errors import FeatureNotImplemented
+"""食品库存与生命周期。"""
+from app.services import stock
+from app.services import stock_repository as repository
 
 
 def list_items(filters):
-    """食品批次列表。"""
-    raise FeatureNotImplemented("食品批次列表")
-
-
-def create_item(payload):
-    """食品建档。"""
-    raise FeatureNotImplemented("食品建档")
+    return stock.list_items("FOOD", filters)
 
 
 def get_item(item_id):
-    """食品详情。"""
-    raise FeatureNotImplemented("食品详情")
+    return stock.get_item("FOOD", item_id)
+
+
+def create_item(payload):
+    return stock.save_item("FOOD", payload)
 
 
 def update_item(item_id, payload):
-    """编辑食品。"""
-    raise FeatureNotImplemented("编辑食品")
+    return stock.save_item("FOOD", payload, item_id)
 
 
 def open_item(item_id, payload):
-    """食品开封。"""
-    raise FeatureNotImplemented("食品开封")
+    return stock.open_item("FOOD", item_id, payload)
 
 
 def process_item(item_id, payload):
-    """食品处理。"""
-    raise FeatureNotImplemented("食品处理")
+    return stock.process_item("FOOD", item_id, payload)
 
 
 def list_categories(filters):
-    raise FeatureNotImplemented("类别查询")
+    return stock.list_categories(filters)
 
 
 def list_events(item_id):
-    raise FeatureNotImplemented("库存事件查询")
+    return repository.get_events(item_id)
+
+
+def consume_for_plan(connection, item_id, quantity, calculation_date):
+    """在计划调用方事务内扣减并返回 event_id，计划完成与事件一起提交。"""
+    return stock.record_action(connection, "FOOD", item_id, {
+        "action": "CONSUME", "quantity": quantity, "occurred_date": calculation_date,
+    }, calculation_date)

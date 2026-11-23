@@ -1,4 +1,12 @@
 <view class="page">
-  <page-header title="库存记录" subtitle="回顾一个批次的历史操作" />
-  <module-placeholder title="操作记录" description="查看建档、修改、开封及后续处理记录。" />
+  <page-header title="批次记录" />
+  <state-panel state="{{state}}" message="{{message}}" bind:retry="load" />
+  <view wx:if="{{state === 'idle' && !records.length}}" class="card">暂无记录</view>
+  <view wx:for="{{records}}" wx:key="event_id" class="card">
+    <view class="section-title">{{item.title}} · {{item.occurred_date}}</view>
+    <view wx:if="{{item.quantity || item.event_type === 'IN'}}">数量　{{item.quantity}}</view>
+    <view wx:if="{{item.reason}}">原因　{{item.reason}}</view>
+    <view wx:for="{{item.changes}}" wx:for-item="line" wx:key="*this">{{line}}</view>
+    <view class="muted">记录 #{{item.event_id}}　{{item.created_at}}</view>
+  </view>
 </view>

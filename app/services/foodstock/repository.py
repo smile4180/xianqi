@@ -1,5 +1,16 @@
-"""食品库存与生命周期的数据访问预留位置。
+"""供风险、提醒及计划模块读取库存，不触发派生刷新。"""
+from app.commonbase.clock import today
+from app.services import stock, stock_repository
 
-后续查询使用参数化 SQL；写函数接收调用方 connection，禁止内部 commit。
-当前没有业务查询或写入实现。
-"""
+
+def get_batches(item_type="FOOD"):
+    return stock_repository.select_batches(item_type, today(), {})
+
+
+def get_events(item_id):
+    stock_repository.get_batch(item_id, "FOOD")
+    return stock_repository.get_events(item_id)
+
+
+def get_effective_expiry(item_id):
+    return stock.effective_expiry(stock_repository.get_batch(item_id, "FOOD"))

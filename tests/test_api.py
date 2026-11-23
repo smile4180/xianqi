@@ -18,7 +18,8 @@ def test_health(client):
     assert data["schema_version"] == 1
 
 
-@pytest.mark.parametrize("contract", CONTRACTS, ids=lambda c: f'{c["method"]} {c["path"]}')
+@pytest.mark.parametrize("contract", [c for c in CONTRACTS if c["module"] not in ("foodstock", "medicinestock")],
+                         ids=lambda c: f'{c["method"]} {c["path"]}')
 def test_all_business_routes_fail_explicitly_without_writes(app, client, contract):
     path = re.sub(r"\{\w+\}", "1", contract["path"])
     response = client.open(path, method=contract["method"], json={})

@@ -1,6 +1,6 @@
 # 接口约定
 
-所有接口以 `/api` 开头，字段采用 snake_case。当前唯一已经实现的数据接口是 `GET /api/health`。其余 32 个业务接口只用于固定后续协作边界，不保存记录，不执行计算。
+所有接口以 `/api` 开头，字段采用 snake_case。食品、药品、类别和批次事件查询共 14 个业务接口已实现。风险、提醒和计划统计的 18 个接口保留占位。
 
 ## 响应
 
@@ -13,14 +13,14 @@
 业务占位使用 HTTP 501：
 
 ```json
-{"ok": false, "error": {"error_code": "NOT_IMPLEMENTED", "message": "食品建档尚未实现", "field": null}}
+{"ok": false, "error": {"error_code": "NOT_IMPLEMENTED", "message": "当前计划尚未实现", "field": null}}
 ```
 
 请求体需要 JSON 对象；数组、null、非法 JSON 会返回 400，非 JSON 内容类型返回 415。未定义的路径返回 404，不支持的方法返回 405。未预期异常返回 500 / `SERVER_ERROR`，详细异常只进入日志。
 
 后续业务实现继续使用 `VALIDATION_ERROR`、`DATE_ORDER_ERROR`（400）、`NOT_FOUND`（404）、`QUANTITY_EXCEEDED`、`STATE_CONFLICT`（409）。重复完成计划应返回 200 和原 event_id，而不是重复扣减；该规则尚未实现。
 
-日期为 `YYYY-MM-DD`，时间为 `YYYY-MM-DD HH:mm:ss`，空值为 JSON null。查询条件不传表示不限制；日期和数量等业务字段尚未接入校验。客户端不提供 calculation_date，计算日期以服务端统一时钟为准。
+日期使用 `YYYY-MM-DD`，时间使用 `YYYY-MM-DD HH:mm:ss`。库存列表多项条件取交集，计算日来自服务端统一时钟。
 
 ## 接口列表
 
@@ -59,7 +59,11 @@
 | GET | `/api/categories` | 食品药品类别查询 | `foodstock` |
 | GET | `/api/items/{item_id}/events` | 库存事件查询 | `foodstock` |
 
-## 后续参数接入
+库存列表、类别和事件的 `data` 为数组；详情为单个批次。库存写接口的 `data` 包含 `item`、`save_result`（批次编号、事件编号、操作后余量和库存状态）和 `refresh_completed`。当刷新未完成时，可重新查询详情；不要重复提交已经成功保存的操作。
+
+库存查询支持 `stock_status`、`date_state`（NORMAL / NEAR / EXPIRED / INFO_REQUIRED），食品支持 `opened=true|false`。按 `level` 查询需要风险模块已刷新当日数据，暂不可用时返回 HTTP 503 / REFRESH_UNAVAILABLE。
+
+## 业务字段
 
 - 食品建档/修改：name、category_id、quantity、date_kind、production_or_purchase_date、package_expiry；可选 storage_location、storage_condition。开封接口为 opened_date、opened_days；处理接口为 action、quantity、occurred_date 及按操作需要的 reason。
 - 药品建档/修改：在基础库存字段上增加固定 display_unit，可选 dosage_form、batch_no、min_stock。开封使用 opened_rule 和按规则需要的 opened_days；领用/停用/处置由 action 决定所需字段。
