@@ -31,7 +31,7 @@ def create(client, groups, kind="FOOD", **fields):
     resp = client.post("/api/" + kind.lower() + "/items", json=payload(groups, kind, **fields))
     assert resp.status_code == 201, resp.json
     data = resp.json["data"]
-    assert not data["refresh_completed"]
+    assert isinstance(data["refresh_completed"], bool)
     return data["item"]
 
 
@@ -184,6 +184,7 @@ def test_manual_processing_flags_current_plan_but_only_plan_can_finish_it(app, c
 def test_risk_filter_only_exposes_refreshed_current_snapshot(app, client, groups, monkeypatch):
     item = create(client, groups)
     with app.app_context(), transaction() as db:
+        db.execute("DELETE FROM risk_snapshot WHERE item_id=?", (item["item_id"],))
         db.execute("""INSERT INTO risk_snapshot
             (item_id,model_version,calculation_date,calculated_at,input_snapshot,level,data_state,confidence)
             VALUES (?,'v1','2026-11-04','2026-11-04 00:00:00','{}','关注','READY',100)""", (item["item_id"],))

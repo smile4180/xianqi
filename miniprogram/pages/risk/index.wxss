@@ -1,1 +1,9 @@
 /* 页面沿用 app.wxss 公共布局。 */
+.filters input { background: #f6f8f4; border-radius: 14rpx; padding: 18rpx 22rpx; }
+.filter-row, .row { display: flex; justify-content: space-between; align-items: center; gap: 16rpx; }
+.picker { padding-top: 22rpx; color: #28664b; }
+.risk-card { width: 100%; text-align: left; background: #fff; line-height: 1.6; }
+.risk-card .name { font-size: 31rpx; font-weight: 600; }
+.level { padding: 4rpx 14rpx; border-radius: 99rpx; background: #edf4ec; color: #28664b; font-size: 22rpx; }
+.score { color: #a64b2a; font-size: 48rpx; font-weight: 700; margin: 10rpx 0; }
+.score text { color: #6d7a71; font-size: 22rpx; font-weight: 400; }

@@ -1,4 +1,22 @@
 <view class="page">
   <page-header title="风险详情" subtitle="查看单个批次的评分依据" />
-  <module-placeholder title="评分详情" description="查看期限、开封状态、数量、储存信息与历史提醒的评分贡献。" />
+  <state-panel state="{{state}}" message="{{message}}" bind:retry="load" />
+  <block wx:if="{{item}}">
+    <view class="card">
+      <view class="title">{{item.name}}</view>
+      <view class="muted">模型 {{item.model_version}} · 计算日 {{item.calculation_date}}</view>
+      <view class="score">{{item.score === null ? '—' : item.score}}<text>/100</text></view>
+      <view>{{item.data_state === 'EXPIRED' ? '已过期' : item.data_state === 'INFO_REQUIRED' ? '信息待补充' : item.level}}</view>
+      <view class="muted">信息完整率 {{item.confidence}}%</view>
+    </view>
+    <view class="card" wx:if="{{factors.length}}">
+      <view class="section-title">五项因子</view>
+      <view wx:for="{{factors}}" wx:key="key" class="factor-row"><text>{{item.label}}（{{item.key}}）</text><text>{{item.factor}} × 权重 = {{item.contribution}}</text></view>
+    </view>
+    <view class="card">
+      <view class="section-title">主要解释</view>
+      <view wx:if="{{!item.explanation.length}}" class="muted">无加分因素</view>
+      <view wx:for="{{item.explanation}}" wx:key="factor">{{index + 1}}. {{item.label}}（贡献 {{item.contribution}}）</view>
+    </view>
+  </block>
 </view>

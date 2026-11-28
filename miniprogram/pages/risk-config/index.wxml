@@ -1,4 +1,19 @@
 <view class="page">
   <page-header title="风险参数" subtitle="查看与调整评估参数" />
-  <module-placeholder title="参数与版本" description="预览参数变化，查看不同版本的评估设置。" />
+  <view class="type-tabs"><button class="{{itemType === 'FOOD' ? 'active' : ''}}" data-type="FOOD" bindtap="changeType">食品</button><button class="{{itemType === 'MEDICINE' ? 'active' : ''}}" data-type="MEDICINE" bindtap="changeType">药品</button></view>
+  <state-panel state="{{state}}" message="{{message}}" bind:retry="load" />
+  <view class="card form-card">
+    <label>五项权重 T,O,Q,S,H（合计 100）<input value="{{weights}}" data-key="weights" bindinput="input" /></label>
+    <label>期限窗口（天）<input type="number" value="{{timeWindow}}" data-key="timeWindow" bindinput="input" /></label>
+    <label wx:if="{{itemType === 'FOOD'}}">食品数量基准<input type="number" value="{{quantityBase}}" data-key="quantityBase" bindinput="input" /></label>
+    <label>等级阈值（关注,预警,紧急）<input value="{{thresholds}}" data-key="thresholds" bindinput="input" /></label>
+    <button class="primary-button" loading="{{busy}}" disabled="{{busy}}" bindtap="save">保存为新版本</button>
+  </view>
+  <view class="card form-card">
+    <view class="section-title">同一批次预览</view>
+    <label>批次编号<input type="number" value="{{itemId}}" data-key="itemId" bindinput="input" /></label>
+    <button class="secondary-button" loading="{{busy}}" disabled="{{busy}}" bindtap="preview">比较当前与拟修改参数</button>
+    <view wx:if="{{preview}}" class="compare"><text>当前：{{preview.current.score === null ? '—' : preview.current.score}}</text><text>拟修改：{{preview.proposed.score === null ? '—' : preview.proposed.score}}</text></view>
+  </view>
+  <view class="card" wx:if="{{versions.length}}"><view class="section-title">已保存版本</view><view wx:for="{{versions}}" wx:key="config_id" class="version-row"><text>{{item.model_version}}</text><text>{{item.is_current ? '当前' : '历史'}}</text></view></view>
 </view>

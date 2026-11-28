@@ -1,1 +1,5 @@
 /* 页面沿用 app.wxss 公共布局。 */
+.title { font-size: 34rpx; font-weight: 600; }
+.score { color: #a64b2a; font-size: 58rpx; font-weight: 700; margin: 16rpx 0 4rpx; }
+.score text { font-size: 24rpx; color: #6d7a71; font-weight: 400; }
+.factor-row { display: flex; justify-content: space-between; gap: 20rpx; padding: 16rpx 0; border-bottom: 1rpx solid #edf0e9; }

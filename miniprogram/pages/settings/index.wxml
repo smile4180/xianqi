@@ -7,5 +7,14 @@
     <view wx:if="{{calculationDate}}" class="connection-detail">当前计算日期：{{calculationDate}}<view>服务时间：{{serverTime}}</view></view>
   </view>
   <state-panel state="{{state}}" message="{{message}}" bind:retry="checkConnection" />
-  <module-placeholder title="提醒偏好" description="设置食品与药品的提醒提前量，以及低库存和食品计划提醒。" />
+  <view class="card preference-form">
+    <view class="section-title">提醒偏好</view>
+    <label>食品提前天数<input type="number" value="{{preferences.food_lead_days}}" data-key="food_lead_days" bindinput="preferenceInput" /></label>
+    <label>药品提前天数<input type="number" value="{{preferences.medicine_lead_days}}" data-key="medicine_lead_days" bindinput="preferenceInput" /></label>
+    <view class="switch-row"><text>低库存提醒</text><switch checked="{{preferences.low_stock_enabled}}" data-key="low_stock_enabled" bindchange="preferenceSwitch" color="#28664b" /></view>
+    <view class="switch-row"><text>食品计划待办提醒</text><switch checked="{{preferences.plan_enabled}}" data-key="plan_enabled" bindchange="preferenceSwitch" color="#28664b" /></view>
+    <view class="muted">过期、信息待补充和停用待处置提醒始终开启。</view>
+    <button class="primary-button" loading="{{preferenceState === 'loading'}}" disabled="{{preferenceState === 'loading'}}" bindtap="savePreferences">保存提醒偏好</button>
+  </view>
+  <state-panel state="{{preferenceState}}" message="{{preferenceMessage}}" bind:retry="loadPreferences" />
 </view>

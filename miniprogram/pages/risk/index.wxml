@@ -1,5 +1,19 @@
 <view class="page">
   <page-header title="风险评估" subtitle="了解库存的处理优先级与原因" />
-  <module-placeholder title="综合风险评估" description="查看评分、分级与信息完整率，了解需要优先处理的物品。" />
+  <view class="card filters">
+    <input placeholder="搜索物品名称" value="{{name}}" bindinput="inputName" bindconfirm="load" />
+    <view class="filter-row">
+      <picker range="{{typeLabels}}" data-key="itemType" data-source="types" bindchange="pick"><view class="picker">类型：{{itemType || '全部'}}</view></picker>
+      <picker range="{{levels}}" data-key="level" data-source="levels" bindchange="pick"><view class="picker">等级：{{level || '全部'}}</view></picker>
+    </view>
+  </view>
+  <state-panel state="{{state}}" message="{{message}}" bind:retry="load" />
+  <view wx:if="{{state === 'idle' && !items.length}}" class="card muted">暂无需要展示的风险快照。</view>
+  <button wx:for="{{items}}" wx:key="item_id" class="card risk-card" data-id="{{item.item_id}}" bindtap="detail">
+    <view class="row"><text class="name">{{item.name}}</text><text class="level {{item.level}}">{{item.data_state === 'EXPIRED' ? '已过期' : item.data_state === 'INFO_REQUIRED' ? '待补充' : item.level}}</text></view>
+    <view class="muted">{{item.item_type === 'FOOD' ? '食品' : '药品'}} · {{item.category_name}} · 余 {{item.quantity}}{{item.display_unit}}</view>
+    <view wx:if="{{item.score !== null}}" class="score">{{item.score}}<text>/100</text></view>
+    <view wx:if="{{item.explanation.length}}" class="muted">主要原因：{{item.explanation[0].label}}{{item.explanation[1] ? '、' + item.explanation[1].label : ''}}</view>
+  </button>
   <button class="secondary-button" bindtap="openConfig">查看风险参数</button>
 </view>

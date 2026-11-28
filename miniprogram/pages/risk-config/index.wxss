@@ -1,1 +1,8 @@
 /* 页面沿用 app.wxss 公共布局。 */
+.type-tabs { display: flex; gap: 16rpx; margin-bottom: 24rpx; }
+.type-tabs button { flex: 1; background: #fff; color: #28664b; border-radius: 18rpx; }
+.type-tabs .active { background: #28664b; color: #fff; }
+.form-card label { display: block; margin-bottom: 24rpx; color: #526057; }
+.form-card input { background: #f6f8f4; border-radius: 14rpx; padding: 18rpx 22rpx; margin-top: 10rpx; color: #243c31; }
+.compare, .version-row { display: flex; justify-content: space-between; padding-top: 18rpx; }
+.version-row { border-bottom: 1rpx solid #edf0e9; padding-bottom: 18rpx; }
