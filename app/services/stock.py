@@ -38,9 +38,15 @@ def date_fields(batch, day):
     return {"effective_expiry": expiry, "days_left": days, "date_state": state, "calculation_date": day}
 
 
-def refresh_status(item_ids, day):
+def refresh_status(item_ids, day, *, saved_item=None, event_id=None):
     try:
         refresh.refresh_derived(item_ids, calculation_date=day)
+        if saved_item is not None:
+            # 只把本次保存对应的风险等级放进回执，另一笔写入可能已更新同一批次。
+            snapshot = repo.level_for_saved_event(saved_item["item_id"], event_id, day)
+            if snapshot is None:
+                return False
+            saved_item["level"] = snapshot["level"]
         return True
     except FeatureNotImplemented:
         return False
@@ -98,7 +104,7 @@ def get_item(item_type, item_id):
 def saved(batch, event_id, day):
     # 库存快照在本次事务内读取，刷新失败或并发写入都不改变本次保存回执。
     item_id = batch["item_id"]
-    refreshed = refresh_status([item_id], day)
+    refreshed = refresh_status([item_id], day, saved_item=batch, event_id=event_id)
     batch["refresh_completed"] = refreshed
     return {"save_result": {"item_id": item_id, "event_id": event_id, "quantity": batch["quantity"],
                             "stock_status": batch["stock_status"]},

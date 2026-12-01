@@ -1,4 +1,8 @@
 <view class="page">
   <page-header title="七日计划" subtitle="在每日处理容量内安排食品" />
+  <view wx:if="{{reminderTarget}}" class="card">
+    <view class="section-title">提醒关联的计划项 #{{reminderTarget.entry_id}}</view>
+    <view>计划 #{{reminderTarget.plan_id}} · 食品批次 #{{reminderTarget.item_id}}</view>
+  </view>
   <module-placeholder title="食品处理计划" description="生成七日安排，查看、调整和完成每天的食品计划。" />
 </view>

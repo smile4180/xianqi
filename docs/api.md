@@ -1,6 +1,6 @@
 # 接口约定
 
-所有接口以 `/api` 开头，字段采用 snake_case。食品、药品、类别和批次事件查询共 14 个业务接口已实现。风险、提醒和计划统计的 18 个接口保留占位。
+所有接口以 `/api` 开头，字段采用 snake_case。食品、药品、风险和提醒共 25 个接口已实现，计划统计的 7 个接口保留占位。
 
 ## 响应
 
@@ -10,7 +10,7 @@
 {"ok": true, "data": {"status": "ok"}}
 ```
 
-业务占位使用 HTTP 501：
+计划统计业务占位使用 HTTP 501：
 
 ```json
 {"ok": false, "error": {"error_code": "NOT_IMPLEMENTED", "message": "当前计划尚未实现", "field": null}}
@@ -18,7 +18,7 @@
 
 请求体需要 JSON 对象；数组、null、非法 JSON 会返回 400，非 JSON 内容类型返回 415。未定义的路径返回 404，不支持的方法返回 405。未预期异常返回 500 / `SERVER_ERROR`，详细异常只进入日志。
 
-后续业务实现继续使用 `VALIDATION_ERROR`、`DATE_ORDER_ERROR`（400）、`NOT_FOUND`（404）、`QUANTITY_EXCEEDED`、`STATE_CONFLICT`（409）。重复完成计划应返回 200 和原 event_id，而不是重复扣减；该规则尚未实现。
+业务接口使用 `VALIDATION_ERROR`、`DATE_ORDER_ERROR`（400）、`NOT_FOUND`（404）、`QUANTITY_EXCEEDED`、`STATE_CONFLICT`（409）。重复完成计划应返回 200 和原 event_id，而不是重复扣减；该计划规则尚未实现。
 
 日期使用 `YYYY-MM-DD`，时间使用 `YYYY-MM-DD HH:mm:ss`。库存列表多项条件取交集，计算日来自服务端统一时钟。
 
@@ -63,6 +63,10 @@
 
 库存查询支持 `stock_status`、`date_state`（NORMAL / NEAR / EXPIRED / INFO_REQUIRED），食品支持 `opened=true|false`。按 `level` 查询需要风险模块已刷新当日数据，暂不可用时返回 HTTP 503 / REFRESH_UNAVAILABLE。
 
+风险列表的 `data` 为快照数组。详情包含本次计算的输入、参数版本、T/O/Q/S/H 因子、分项贡献、完整率和前两项解释依据。常规风险分写入 `score`。过期批次的 `status_score` 为 100，`score` 和 `level` 均为 null。风险配置查询返回 `default`、`current` 和已保存的 `versions`。参数预览对同一批次输入返回 `current` 与 `proposed` 两组结果。
+
+提醒列表返回 `items`、全局未读数 `unread_count`、六类可见提醒的数量 `counts_by_type` 和 `calculation_date`。筛选仅作用于 `items`。`ALL` 展示当前可见的提醒，可用 `SNOOZED` 和 `RESOLVED` 查询稍后和已解决记录。每条记录的 `target` 提供批次或计划项的跳转参数，目标已失效时可为 null。单批次风险刷新同步更新该批次的物品提醒，全量刷新还会核对食品计划提醒。
+
 ## 业务字段
 
 - 食品建档/修改：name、category_id、quantity、date_kind、production_or_purchase_date、package_expiry；可选 storage_location、storage_condition。开封接口为 opened_date、opened_days；处理接口为 action、quantity、occurred_date 及按操作需要的 reason。
@@ -74,4 +78,4 @@
 
 上述仅列协作所需字段，不替代原设计中的范围、条件必填项与业务规则。实现时由各服务校验，不能仅凭数据库字段或本表推定用例已经完成。
 
-`api-routes.json` 是可供测试读取的路由清单。修改接口时同步更新路由、对应小程序服务、清单和测试。小程序占位页不会主动请求这些业务接口，避免把“尚未开发”误显示为“空库存”或“无提醒”。
+`api-routes.json` 是可供测试读取的路由清单。修改接口时同步更新路由、对应小程序服务、清单和测试。计划与统计占位页不会主动请求未实现接口。
