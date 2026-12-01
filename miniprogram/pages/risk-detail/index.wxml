@@ -1,22 +1,31 @@
 <view class="page">
-  <page-header title="风险详情" subtitle="查看单个批次的评分依据" />
+  <page-header title="风险详情" />
   <state-panel state="{{state}}" message="{{message}}" bind:retry="load" />
   <block wx:if="{{item}}">
     <view class="card">
-      <view class="title">{{item.name}}</view>
+      <view class="title">{{item.name}}</view><view>{{rating}}</view>
       <view class="muted">模型 {{item.model_version}} · 计算日 {{item.calculation_date}}</view>
-      <view class="score">{{item.score === null ? '—' : item.score}}<text>/100</text></view>
-      <view>{{item.data_state === 'EXPIRED' ? '已过期' : item.data_state === 'INFO_REQUIRED' ? '信息待补充' : item.level}}</view>
-      <view class="muted">信息完整率 {{item.confidence}}%</view>
-    </view>
-    <view class="card" wx:if="{{factors.length}}">
-      <view class="section-title">五项因子</view>
-      <view wx:for="{{factors}}" wx:key="key" class="factor-row"><text>{{item.label}}（{{item.key}}）</text><text>{{item.factor}} × 权重 = {{item.contribution}}</text></view>
+      <view class="muted">计算时间 {{item.calculated_at}} · 信息完整率 {{item.confidence}}%</view>
+      <button class="secondary-button" bindtap="openBatch">{{item.data_state === 'INFO_REQUIRED' ? '补充开封规则' : '查看库存批次'}}</button>
     </view>
     <view class="card">
-      <view class="section-title">主要解释</view>
-      <view wx:if="{{!item.explanation.length}}" class="muted">无加分因素</view>
-      <view wx:for="{{item.explanation}}" wx:key="factor">{{index + 1}}. {{item.label}}（贡献 {{item.contribution}}）</view>
+      <view class="section-title">本次计算依据</view>
+      <view>库存 {{item.input_snapshot.quantity}}{{item.input_snapshot.display_unit}} · {{item.input_snapshot.category_name}}</view>
+      <view>包装到期 {{item.input_snapshot.package_expiry}} · 有效截止 {{item.input_snapshot.effective_expiry || '待确认'}}</view>
+      <view>开封日期 {{item.input_snapshot.opened_date || '未开封'}}<text wx:if="{{item.input_snapshot.opened_days}}"> · 开封后 {{item.input_snapshot.opened_days}} 天</text></view>
+      <view wx:if="{{item.item_type === 'FOOD'}}">数量基准 {{item.config.food_quantity_base}} 份</view>
+      <view wx:else>最低库存 {{item.input_snapshot.min_stock}} {{item.input_snapshot.display_unit}}</view>
+      <view>存放位置 {{item.input_snapshot.storage_location || '未填写'}} · 储存说明 {{item.input_snapshot.storage_condition || '未填写'}}</view>
+      <view>期限窗口 {{item.config.time_window}} 天 · 历史提醒累计 {{item.input_snapshot.history_days}} 天</view>
+    </view>
+    <view class="card" wx:if="{{factors.length}}">
+      <view class="section-title">五项因子与加权贡献</view>
+      <view wx:for="{{factors}}" wx:key="key" class="factor-row"><text>{{item.label}}（{{item.key}}）</text><text>{{item.value}} × {{item.weight}} ≈ {{item.contribution}} 分</text></view>
+    </view>
+    <view class="card" wx:if="{{item.data_state === 'READY'}}">
+      <view class="section-title">主要原因</view>
+      <view wx:if="{{!item.explanation.length}}" class="muted">当前无加分因素</view>
+      <view wx:for="{{item.explanation}}" wx:key="factor">{{item.label}}（{{item.contribution}} 分）· {{item.evidence}}</view>
     </view>
   </block>
 </view>

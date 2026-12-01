@@ -1,46 +1,73 @@
 const risk = require('../../services/risk');
+const { factorRows, rating } = require('../../utils/risk');
 
-function text(values) { return (values || []).join(','); }
+function fields(config) {
+  return { weights: config.risk_weights.join(','), timeWindow: String(config.time_window),
+    quantityBase: config.food_quantity_base === null ? '' : String(config.food_quantity_base),
+    thresholds: config.level_thresholds.join(','), modelVersion: config.model_version };
+}
+function integer(raw, label) {
+  if (!/^\d+$/.test(String(raw).trim())) throw new Error(label + '须填写整数');
+  return Number(raw);
+}
+
 Page({
-  data: { state: 'idle', message: '', itemType: 'FOOD', weights: '', timeWindow: '', quantityBase: '',
-    thresholds: '', itemId: '', versions: [], preview: null, busy: false },
-  onLoad() { this.load(); },
+  data: { state: 'loading', message: '', feedback: '', itemType: 'FOOD', weights: '', timeWindow: '', quantityBase: '',
+    thresholds: '', itemId: '', versions: [], defaults: null, modelVersion: '', preview: null, busy: false },
+  onLoad() { return this.load(); },
+  onUnload() { this.version++; },
   async load() {
-    this.setData({ state: 'loading', message: '', preview: null });
+    const version = this.version = (this.version || 0) + 1;
+    this.setData({ state: 'loading', message: '', feedback: '', versions: [], preview: null, defaults: null });
     try {
       const result = await risk.get_config({ item_type: this.data.itemType });
-      const current = result.current;
-      this.setData({ state: 'idle', weights: text(current.risk_weights), timeWindow: String(current.time_window),
-        quantityBase: current.food_quantity_base === null ? '' : String(current.food_quantity_base),
-        thresholds: text(current.level_thresholds), versions: result.versions });
-    } catch (error) { this.setData({ state: 'error', message: error.message }); }
+      if (version === this.version) this.setData({ state: 'idle', ...fields(result.current),
+        defaults: fields(result.default), versions: result.versions });
+    } catch (error) {
+      if (version === this.version) this.setData({ state: 'error', message: error.message });
+    }
   },
-  changeType(e) { this.setData({ itemType: e.currentTarget.dataset.type }); this.load(); },
-  input(e) { this.setData({ [e.currentTarget.dataset.key]: e.detail.value }); },
+  changeType(e) {
+    const itemType = e.currentTarget.dataset.type;
+    if (this.data.busy || itemType === this.data.itemType) return;
+    this.setData({ itemType, itemId: '' });
+    return this.load();
+  },
+  input(e) {
+    if (!this.data.busy) this.setData({ [e.currentTarget.dataset.key]: e.detail.value, preview: null, feedback: '' });
+  },
   payload() {
-    const numbers = (value) => value.split(',').map((part) => Number(part.trim()));
-    return { item_type: this.data.itemType, risk_weights: numbers(this.data.weights),
-      time_window: Number(this.data.timeWindow),
-      food_quantity_base: this.data.itemType === 'FOOD' ? Number(this.data.quantityBase) : null,
-      level_thresholds: numbers(this.data.thresholds) };
+    const numbers = (raw, label) => raw.split(/[,，]/).map(value => integer(value, label));
+    return { item_type: this.data.itemType, risk_weights: numbers(this.data.weights, '权重'),
+      time_window: integer(this.data.timeWindow, '期限窗口'),
+      food_quantity_base: this.data.itemType === 'FOOD' ? integer(this.data.quantityBase, '食品数量基准') : null,
+      level_thresholds: numbers(this.data.thresholds, '等级阈值') };
   },
   async save() {
-    if (this.data.busy) return;
-    this.setData({ busy: true, message: '', preview: null });
+    if (this.data.busy || this.data.state !== 'idle') return;
+    const version = this.version;
+    this.setData({ busy: true, feedback: '', preview: null });
     try {
       const result = await risk.save_config(this.payload());
-      await this.load();
-      this.setData({ state: 'success', message: `已保存模型 ${result.model_version}` });
-    } catch (error) { this.setData({ state: 'error', message: error.message }); }
-    finally { this.setData({ busy: false }); }
+      if (version !== this.version) return;
+      const history = this.data.versions.filter(v => v.config_id !== result.config_id).map(v => ({ ...v, is_current: false }));
+      this.setData({ ...fields(result), versions: [result, ...history], feedback: '已保存模型 ' + result.model_version });
+    } catch (error) { if (version === this.version) this.setData({ feedback: error.message }); }
+    finally { if (version === this.version) this.setData({ busy: false }); }
   },
-  async preview() {
-    if (this.data.busy) return;
-    this.setData({ busy: true, message: '', preview: null });
+  async previewModel() {
+    if (this.data.busy || this.data.state !== 'idle') return;
+    const version = this.version;
+    this.setData({ busy: true, feedback: '', preview: null });
     try {
-      const result = await risk.preview_config({ ...this.payload(), item_id: Number(this.data.itemId) });
-      this.setData({ state: 'idle', preview: result });
-    } catch (error) { this.setData({ state: 'error', message: error.message }); }
-    finally { this.setData({ busy: false }); }
+      const result = await risk.preview_config({ ...this.payload(), item_id: integer(this.data.itemId, '预览批次编号') });
+      if (version !== this.version) return;
+      const current = factorRows(result.current);
+      const proposed = factorRows(result.proposed);
+      this.setData({ preview: { itemId: result.item_id, day: result.calculation_date,
+        current: rating(result.current), proposed: rating(result.proposed),
+        rows: current.map((row, i) => ({ key: row.key, label: row.label, before: row.contribution, after: proposed[i].contribution })) } });
+    } catch (error) { if (version === this.version) this.setData({ feedback: error.message }); }
+    finally { if (version === this.version) this.setData({ busy: false }); }
   },
 });

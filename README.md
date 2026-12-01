@@ -33,7 +33,7 @@ py -3 -m venv .venv
 Invoke-RestMethod http://127.0.0.1:5000/api/health
 ```
 
-健康检查的 `implemented_modules` 列出已实现的库存模块，以及本次运行的计算日期和数据库版本。
+健康检查的 `implemented_modules` 列出食品、药品、风险评估和提醒中心。响应同时提供本次运行的计算日期和数据库版本。
 
 Linux / macOS：使用 `python3 -m venv .venv`，后续 Python 路径改为 `.venv/bin/python`，启动使用 `sh bin/start.sh`。
 
@@ -65,7 +65,7 @@ node bin/check-miniprogram.cjs
 ```text
 app_server.py             本地服务启动入口
 app/
-  routes/                 HTTP 接口、统一刷新编排预留入口
+  routes/                 HTTP 接口、风险与提醒的统一刷新入口
   services/
     foodstock/            食品库存与生命周期
     medicinestock/        药品库存与生命周期

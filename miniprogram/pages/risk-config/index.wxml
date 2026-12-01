@@ -1,19 +1,29 @@
 <view class="page">
-  <page-header title="风险参数" subtitle="查看与调整评估参数" />
-  <view class="type-tabs"><button class="{{itemType === 'FOOD' ? 'active' : ''}}" data-type="FOOD" bindtap="changeType">食品</button><button class="{{itemType === 'MEDICINE' ? 'active' : ''}}" data-type="MEDICINE" bindtap="changeType">药品</button></view>
+  <page-header title="风险参数" />
+  <view class="type-tabs"><button disabled="{{busy}}" class="{{itemType === 'FOOD' ? 'active' : ''}}" data-type="FOOD" bindtap="changeType">食品</button><button disabled="{{busy}}" class="{{itemType === 'MEDICINE' ? 'active' : ''}}" data-type="MEDICINE" bindtap="changeType">药品</button></view>
   <state-panel state="{{state}}" message="{{message}}" bind:retry="load" />
-  <view class="card form-card">
-    <label>五项权重 T,O,Q,S,H（合计 100）<input value="{{weights}}" data-key="weights" bindinput="input" /></label>
-    <label>期限窗口（天）<input type="number" value="{{timeWindow}}" data-key="timeWindow" bindinput="input" /></label>
-    <label wx:if="{{itemType === 'FOOD'}}">食品数量基准<input type="number" value="{{quantityBase}}" data-key="quantityBase" bindinput="input" /></label>
-    <label>等级阈值（关注,预警,紧急）<input value="{{thresholds}}" data-key="thresholds" bindinput="input" /></label>
-    <button class="primary-button" loading="{{busy}}" disabled="{{busy}}" bindtap="save">保存为新版本</button>
-  </view>
-  <view class="card form-card">
-    <view class="section-title">同一批次预览</view>
-    <label>批次编号<input type="number" value="{{itemId}}" data-key="itemId" bindinput="input" /></label>
-    <button class="secondary-button" loading="{{busy}}" disabled="{{busy}}" bindtap="preview">比较当前与拟修改参数</button>
-    <view wx:if="{{preview}}" class="compare"><text>当前：{{preview.current.score === null ? '—' : preview.current.score}}</text><text>拟修改：{{preview.proposed.score === null ? '—' : preview.proposed.score}}</text></view>
-  </view>
-  <view class="card" wx:if="{{versions.length}}"><view class="section-title">已保存版本</view><view wx:for="{{versions}}" wx:key="config_id" class="version-row"><text>{{item.model_version}}</text><text>{{item.is_current ? '当前' : '历史'}}</text></view></view>
+  <block wx:if="{{state === 'idle'}}">
+    <view class="card form-card">
+      <view class="section-title">当前模型 {{modelVersion}}</view>
+      <view class="muted">因子顺序为期限、开封、数量、储存信息、历史提醒。</view>
+      <view class="muted">默认权重 {{defaults.weights}}，期限窗口 {{defaults.timeWindow}} 天，等级阈值 {{defaults.thresholds}}<text wx:if="{{itemType === 'FOOD'}}">，数量基准 {{defaults.quantityBase}} 份</text>。</view>
+      <label>五项权重（合计 100）<input disabled="{{busy}}" value="{{weights}}" data-key="weights" bindinput="input" /></label>
+      <label>期限窗口（天）<input disabled="{{busy}}" type="number" value="{{timeWindow}}" data-key="timeWindow" bindinput="input" /></label>
+      <label wx:if="{{itemType === 'FOOD'}}">食品数量基准<input disabled="{{busy}}" type="number" value="{{quantityBase}}" data-key="quantityBase" bindinput="input" /></label>
+      <label>等级阈值（关注、预警、紧急）<input disabled="{{busy}}" value="{{thresholds}}" data-key="thresholds" bindinput="input" /></label>
+      <button class="primary-button" loading="{{busy}}" disabled="{{busy}}" bindtap="save">保存为新版本</button>
+    </view>
+    <view class="card form-card">
+      <view class="section-title">同一批次预览</view>
+      <label>批次编号<input disabled="{{busy}}" type="number" value="{{itemId}}" data-key="itemId" bindinput="input" /></label>
+      <button class="secondary-button" disabled="{{busy}}" bindtap="previewModel">比较当前与拟修改参数</button>
+      <block wx:if="{{preview}}">
+        <view>批次 #{{preview.itemId}} · 计算日 {{preview.day}}</view>
+        <view>当前：{{preview.current}}</view><view>拟修改：{{preview.proposed}}</view>
+        <view wx:for="{{preview.rows}}" wx:key="key">{{item.label}}贡献：{{item.before}} → {{item.after}} 分</view>
+      </block>
+    </view>
+    <view wx:if="{{feedback}}" class="card" role="status">{{feedback}}</view>
+    <view class="card" wx:if="{{versions.length}}"><view class="section-title">已保存版本</view><view wx:for="{{versions}}" wx:key="config_id" class="version-row"><text>{{item.model_version}}</text><text>{{item.is_current ? '当前' : '历史'}}</text></view></view>
+  </block>
 </view>

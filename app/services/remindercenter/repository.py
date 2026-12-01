@@ -32,35 +32,44 @@ def save_preferences(connection, values):
          int(values["low_stock_enabled"]), int(values["plan_enabled"])))
 
 
-def batches(connection=None):
-    db = connection or get_db()
-    return [dict(row) for row in db.execute("""SELECT b.*, s.data_state,s.days_left,s.score,s.level
-        FROM item_batch b LEFT JOIN risk_snapshot s USING(item_id) ORDER BY b.item_id""")]
+def batches(connection, calculation_date, item_ids=None):
+    sql = """SELECT b.*, s.data_state,s.days_left,s.score FROM item_batch b
+        LEFT JOIN risk_snapshot s ON s.item_id=b.item_id AND s.calculation_date=?"""
+    params = [calculation_date]
+    if item_ids is not None:
+        sql += " WHERE b.item_id IN (" + ",".join("?" for _ in item_ids) + ")"
+        params.extend(item_ids)
+    return [dict(row) for row in connection.execute(sql, params)]
 
 
-def pending_entries(connection=None):
-    db = connection or get_db()
-    return [dict(row) for row in db.execute("""SELECT e.*,b.name,b.item_type
+def pending_entries(connection, calculation_date):
+    return [dict(row) for row in connection.execute("""SELECT e.*,b.name,b.item_type
         FROM plan_entry e JOIN daily_plan p USING(plan_id) JOIN item_batch b USING(item_id)
-        WHERE p.is_current=1 AND e.entry_status='PENDING' ORDER BY e.entry_id""")]
+        WHERE p.is_current=1 AND b.item_type='FOOD' AND e.entry_status='PENDING'
+          AND e.plan_date<=? ORDER BY e.entry_id""", (calculation_date,))]
 
 
-def all_records(connection=None):
-    db = connection or get_db()
-    return [dict(row) for row in db.execute("SELECT * FROM reminder ORDER BY reminder_id")]
-
-
-def record(source_kind, source_id, reminder_type, connection=None):
-    db = connection or get_db()
-    row = db.execute("""SELECT * FROM reminder
-        WHERE source_kind=? AND source_id=? AND reminder_type=?""",
-        (source_kind, source_id, reminder_type)).fetchone()
-    return dict(row) if row else None
+def all_records(connection, item_ids=None):
+    sql = "SELECT * FROM reminder"
+    if item_ids is not None:
+        sql += " WHERE source_kind='ITEM' AND source_id IN (" + ",".join("?" for _ in item_ids) + ")"
+    return [dict(row) for row in connection.execute(sql, item_ids or ())]
 
 
 def get(reminder_id, connection=None):
     db = connection or get_db()
+    if not 1 <= reminder_id <= 2**63-1:
+        return None
     row = db.execute("SELECT * FROM reminder WHERE reminder_id=?", (reminder_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def source_batch(connection, reminder):
+    if reminder["source_kind"] == "ENTRY":
+        sql = "SELECT b.* FROM item_batch b JOIN plan_entry e USING(item_id) WHERE e.entry_id=?"
+    else:
+        sql = "SELECT * FROM item_batch WHERE item_id=?"
+    row = connection.execute(sql, (reminder["source_id"],)).fetchone()
     return dict(row) if row else None
 
 
@@ -92,16 +101,16 @@ def list_records(filters, calculation_date, connection=None):
     else:
         where.append("r.status=?")
         params.append(selected)
+    item_type = "CASE r.source_kind WHEN 'ENTRY' THEN 'FOOD' ELSE b.item_type END"
     if filters.get("item_type"):
-        where.append("coalesce(b.item_type,pb.item_type)=?")
+        where.append(item_type + "=?")
         params.append(filters["item_type"])
     if filters.get("reminder_type"):
         where.append("r.reminder_type=?")
         params.append(filters["reminder_type"])
-    sql = """SELECT r.*, coalesce(b.item_type,pb.item_type) item_type,
-        coalesce(b.name,pb.name) item_name,
-        CASE r.source_kind WHEN 'ITEM' THEN 'itemDetail' ELSE 'plan' END target_page,
-        CASE r.source_kind WHEN 'ITEM' THEN r.source_id ELSE pe.item_id END target_id
+    sql = f"""SELECT r.*, {item_type} item_type,
+        coalesce(b.name,pb.name) item_name, pe.plan_id,
+        coalesce(b.item_id,pe.item_id) item_id
         FROM reminder r
         LEFT JOIN item_batch b ON r.source_kind='ITEM' AND b.item_id=r.source_id
         LEFT JOIN plan_entry pe ON r.source_kind='ENTRY' AND pe.entry_id=r.source_id
@@ -112,9 +121,20 @@ def list_records(filters, calculation_date, connection=None):
         r.due_date IS NULL,r.due_date,r.triggered_at,r.reminder_id"""
     rows = [dict(row) for row in db.execute(sql, params)]
     for row in rows:
-        row["target"] = {"page": row.pop("target_page"), "item_id": row.pop("target_id"),
-                         "item_type": row.get("item_type")}
+        target = {"item_id": row.pop("item_id"), "item_type": row["item_type"]}
+        plan_id = row.pop("plan_id")
+        if row["source_kind"] == "ENTRY":
+            row["target"] = (target | {"page": "plan", "entry_id": row["source_id"], "plan_id": plan_id}
+                             if plan_id is not None and row["status"] != "RESOLVED" else None)
+        else:
+            row["target"] = target | {"page": "itemDetail"} if target["item_id"] is not None else None
     return rows
+
+
+def visible_counts(connection=None):
+    db = connection or get_db()
+    return dict(db.execute("""SELECT reminder_type, count(*) FROM reminder
+        WHERE status IN ('UNREAD','READ') GROUP BY reminder_type"""))
 
 
 def unread_count(connection=None):

@@ -63,7 +63,9 @@
 
 库存查询支持 `stock_status`、`date_state`（NORMAL / NEAR / EXPIRED / INFO_REQUIRED），食品支持 `opened=true|false`。按 `level` 查询需要风险模块已刷新当日数据，暂不可用时返回 HTTP 503 / REFRESH_UNAVAILABLE。
 
-风险列表的 `data` 为快照数组，详情包含输入快照、T/O/Q/S/H 因子、分项贡献、总分、等级、模型版本、完整率与前两项解释。风险配置查询返回 `current` 和已保存的 `versions`。提醒列表返回 `items`、`unread_count` 和 `calculation_date`；`ALL` 隐藏尚未到再次显示日期的稍后提醒，`SNOOZED` 和 `RESOLVED` 可显式查询历史状态。
+风险列表的 `data` 为快照数组。详情包含本次计算的输入、参数版本、T/O/Q/S/H 因子、分项贡献、完整率和前两项解释依据。常规风险分写入 `score`。过期批次的 `status_score` 为 100，`score` 和 `level` 均为 null。风险配置查询返回 `default`、`current` 和已保存的 `versions`。参数预览对同一批次输入返回 `current` 与 `proposed` 两组结果。
+
+提醒列表返回 `items`、全局未读数 `unread_count`、六类可见提醒的数量 `counts_by_type` 和 `calculation_date`。筛选仅作用于 `items`。`ALL` 展示当前可见的提醒，可用 `SNOOZED` 和 `RESOLVED` 查询稍后和已解决记录。每条记录的 `target` 提供批次或计划项的跳转参数，目标已失效时可为 null。单批次风险刷新同步更新该批次的物品提醒，全量刷新还会核对食品计划提醒。
 
 ## 业务字段
 

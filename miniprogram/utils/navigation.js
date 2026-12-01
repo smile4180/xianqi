@@ -27,4 +27,20 @@ function navigate(key, params = {}) {
   wx.navigateTo({ url: routes[key] + (query ? `?${query}` : '') });
 }
 
-module.exports = { navigate, routes };
+// Tab pages cannot receive a query string through wx.switchTab.
+let pendingPlanEntry = null;
+function openPlanEntry(target) {
+  pendingPlanEntry = { plan_id: target.plan_id, entry_id: target.entry_id, item_id: target.item_id };
+  wx.switchTab({ url: routes.plan, fail() {
+    pendingPlanEntry = null;
+    wx.showToast({ title: '无法打开计划页', icon: 'none' });
+  } });
+}
+
+function takePlanEntry() {
+  const target = pendingPlanEntry;
+  pendingPlanEntry = null;
+  return target;
+}
+
+module.exports = { navigate, routes, openPlanEntry, takePlanEntry };

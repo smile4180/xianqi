@@ -1,19 +1,22 @@
 <view class="page">
-  <page-header title="风险评估" subtitle="了解库存的处理优先级与原因" />
+  <page-header title="风险评估" subtitle="库存处理优先级" />
   <view class="card filters">
-    <input placeholder="搜索物品名称" value="{{name}}" bindinput="inputName" bindconfirm="load" />
+    <input placeholder="物品名称" data-key="name" value="{{name}}" bindinput="input" bindconfirm="load" />
+    <input placeholder="存放位置" data-key="location" value="{{location}}" bindinput="input" bindconfirm="load" />
     <view class="filter-row">
-      <picker range="{{typeLabels}}" data-key="itemType" data-source="types" bindchange="pick"><view class="picker">类型：{{itemType || '全部'}}</view></picker>
-      <picker range="{{levels}}" data-key="level" data-source="levels" bindchange="pick"><view class="picker">等级：{{level || '全部'}}</view></picker>
+      <picker range="{{typeLabels}}" value="{{typeIndex}}" data-key="typeIndex" bindchange="pick"><view class="picker">类型：{{typeLabels[typeIndex]}}</view></picker>
+      <picker range="{{levelLabels}}" value="{{levelIndex}}" data-key="levelIndex" bindchange="pick"><view class="picker">等级：{{levelLabels[levelIndex]}}</view></picker>
     </view>
+    <button size="mini" bindtap="load">查询</button><button size="mini" bindtap="reset">清除筛选</button>
   </view>
   <state-panel state="{{state}}" message="{{message}}" bind:retry="load" />
-  <view wx:if="{{state === 'idle' && !items.length}}" class="card muted">暂无需要展示的风险快照。</view>
+  <view wx:if="{{state === 'idle' && !items.length}}" class="card muted">没有符合条件的批次。</view>
   <button wx:for="{{items}}" wx:key="item_id" class="card risk-card" data-id="{{item.item_id}}" bindtap="detail">
-    <view class="row"><text class="name">{{item.name}}</text><text class="level {{item.level}}">{{item.data_state === 'EXPIRED' ? '已过期' : item.data_state === 'INFO_REQUIRED' ? '待补充' : item.level}}</text></view>
-    <view class="muted">{{item.item_type === 'FOOD' ? '食品' : '药品'}} · {{item.category_name}} · 余 {{item.quantity}}{{item.display_unit}}</view>
-    <view wx:if="{{item.score !== null}}" class="score">{{item.score}}<text>/100</text></view>
-    <view wx:if="{{item.explanation.length}}" class="muted">主要原因：{{item.explanation[0].label}}{{item.explanation[1] ? '、' + item.explanation[1].label : ''}}</view>
+    <view class="row"><text class="name">{{item.name}}</text><text class="level">{{item.rating}}</text></view>
+    <view>{{item.item_type === 'FOOD' ? '食品' : '药品'}} · {{item.category_name}} · 余 {{item.quantity}}{{item.display_unit}}</view>
+    <view class="muted">计算日 {{item.calculation_date}} · 距截止日 {{item.days_left === null ? '待确认' : item.days_left + ' 天'}}</view>
+    <view wx:for="{{item.explanation}}" wx:for-item="reason" wx:key="factor" class="muted">{{reason.label}}：{{reason.evidence}}</view>
+    <view wx:if="{{item.data_state === 'READY' && !item.explanation.length}}" class="muted">当前无加分因素</view>
   </button>
   <button class="secondary-button" bindtap="openConfig">查看风险参数</button>
 </view>

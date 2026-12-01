@@ -6,6 +6,7 @@ import pytest
 
 from app.commonbase.db import get_db, transaction
 from app.routes import refresh
+from app.services import stock
 from app.services.foodstock.service import consume_for_plan
 
 
@@ -148,8 +149,42 @@ def test_save_survives_failed_refresh_and_risk_filter_reports_unavailable(client
         raise RuntimeError("offline")
     monkeypatch.setattr(refresh, "refresh_derived", unavailable)
     item = create(client, groups)
+    assert item["refresh_completed"] is False
+    assert item["level"] is None
     assert len(history(client, item)) == 1
     assert client.get("/api/food/items?level=正常").status_code == 503
+
+
+def test_saved_item_includes_the_risk_level_for_its_event(client, groups):
+    response = client.post("/api/food/items", json=payload(groups))
+    receipt = response.json["data"]
+    assert receipt["refresh_completed"] is True
+    snapshot = client.get(f"/api/risk/snapshots/{receipt['save_result']['item_id']}").json["data"]
+    assert receipt["item"]["level"] == snapshot["level"]
+    assert receipt["item"]["level"] is not None
+
+
+def test_later_write_does_not_change_earlier_receipt(client, groups, monkeypatch):
+    refresh_derived = refresh.refresh_derived
+
+    def consume_before_refresh(item_ids, *, calculation_date):
+        with transaction() as db:
+            stock.record_action(db, "FOOD", item_ids[0],
+                                {"action": "CONSUME", "quantity": 1, "occurred_date": calculation_date},
+                                calculation_date)
+        return refresh_derived(item_ids, calculation_date=calculation_date)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(refresh, "refresh_derived", consume_before_refresh)
+        response = client.post("/api/food/items", json=payload(groups, quantity=3))
+    assert response.status_code == 201
+    receipt = response.json["data"]
+    assert receipt["item"]["quantity"] == receipt["save_result"]["quantity"] == 3
+    assert receipt["refresh_completed"] is False
+    assert receipt["item"]["level"] is None
+    latest = client.get(url(receipt["item"])).json["data"]
+    assert latest["quantity"] == 2
+    assert latest["level"] is not None
 
 
 def test_shared_transaction_rolls_back_food_and_plan_together(app, client, groups):

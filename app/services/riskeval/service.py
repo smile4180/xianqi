@@ -1,12 +1,14 @@
 """综合风险评估的用例与可复核评分规则。"""
 import math
 from datetime import date
+from fractions import Fraction
 
 from app.commonbase.clock import now, today
 from app.commonbase.constants import ItemType, RiskLevel
 from app.commonbase.db import transaction
 from app.commonbase.errors import ApiError
 from app.commonbase.validation import invalid, validate_enum, validate_nonneg_int, validate_required
+from app.services import stock
 from app.services.riskeval import repository as repo
 
 FACTOR_NAMES = ("T", "O", "Q", "S", "H")
@@ -49,12 +51,13 @@ def refresh_risk(item_ids, calculation_date, connection):
     configs = {kind: active_config(kind, connection) for kind in ItemType}
     refreshed = []
     skipped = []
+    oldest_dates = repo.oldest_reminder_dates(item_ids, connection)
     for batch in batches:
         if batch["stock_status"] != "ACTIVE" or batch["quantity"] <= 0:
             skipped.append(batch["item_id"])
             continue
         snapshot = calculate(batch, configs[batch["item_type"]], calculation_date,
-                             repo.unresolved_item_reminders(batch["item_id"], connection))
+                             oldest_triggered_date=oldest_dates.get(batch["item_id"]))
         repo.upsert_snapshot(connection, snapshot)
         refreshed.append(_public_result(snapshot))
     repo.delete_snapshots(connection, skipped)
@@ -62,50 +65,47 @@ def refresh_risk(item_ids, calculation_date, connection):
 
 
 def effective_expiry(batch):
-    package = date.fromisoformat(batch["package_expiry"])
-    if not batch.get("opened_date") or (batch["item_type"] == "MEDICINE" and batch["opened_rule"] == "NONE"):
-        return package
-    if batch["item_type"] == "MEDICINE" and batch["opened_rule"] == "UNKNOWN":
-        return None
-    if batch.get("opened_days") is None:
-        return None
-    opened = date.fromisoformat(batch["opened_date"])
-    return date.fromordinal(min(package.toordinal(), opened.toordinal() + batch["opened_days"]))
+    value = stock.effective_expiry(batch)
+    return date.fromisoformat(value) if value else None
 
 
-def calculate(batch, config, calculation_date, reminders=()):
+def calculate(batch, config, calculation_date, reminders=(), *, oldest_triggered_date=None):
     day = date.fromisoformat(calculation_date)
     expiry = effective_expiry(batch)
     package_expired = date.fromisoformat(batch["package_expiry"]) < day
     days_left = (expiry - day).days if expiry else None
     if package_expired or (days_left is not None and days_left < 0):
         state = "EXPIRED"
-    elif batch["item_type"] == "MEDICINE" and batch.get("opened_date") and batch.get("opened_rule") == "UNKNOWN":
+    elif days_left is None:
         state = "INFO_REQUIRED"
     else:
         state = "READY"
     confidence = completeness(batch)
+    if oldest_triggered_date is None:
+        oldest_triggered_date = min(
+            (row["triggered_date"] for row in reminders
+             if row["source_kind"] == "ITEM" and row.get("source_id", batch["item_id"]) == batch["item_id"]
+             and row.get("status") != "RESOLVED"), default=None)
+    history_days = max(0, (day - date.fromisoformat(oldest_triggered_date)).days) if oldest_triggered_date else 0
     factors = contributions = None
     score = level = None
     if state == "READY":
         window = config["time_window"]
-        t_factor = max(0.0, min(1.0, (window - days_left) / window))
-        o_factor = 1.0 if batch.get("opened_date") else 0.0
+        t_factor = Fraction(max(0, window - days_left), window)
+        o_factor = int(bool(batch.get("opened_date")))
         if batch["item_type"] == "FOOD":
-            q_factor = min(batch["quantity"] / config["food_quantity_base"], 1.0)
+            q_factor = min(Fraction(batch["quantity"], config["food_quantity_base"]), 1)
         elif batch["min_stock"] > 0:
-            q_factor = max(0.0, (batch["min_stock"] - batch["quantity"]) / batch["min_stock"])
+            q_factor = Fraction(max(0, batch["min_stock"] - batch["quantity"]), batch["min_stock"])
         else:
-            q_factor = 0.0
-        s_factor = 0.0 if batch.get("storage_condition", "").strip() else 1.0
-        relevant = [r for r in reminders if r["source_kind"] == "ITEM"]
-        history_days = max(0, (day - date.fromisoformat(relevant[0]["triggered_date"])).days) if relevant else 0
-        h_factor = min(history_days / 7, 1.0)
+            q_factor = 0
+        s_factor = int(not batch.get("storage_condition", "").strip())
+        h_factor = Fraction(min(history_days, 7), 7)
         values = (t_factor, o_factor, q_factor, s_factor, h_factor)
-        factors = {name: round(value, 4) for name, value in zip(FACTOR_NAMES, values)}
+        factors = {name: float(value) for name, value in zip(FACTOR_NAMES, values)}
         exact = [value * weight for value, weight in zip(values, config["risk_weights"])]
-        contributions = {name: round(value, 2) for name, value in zip(FACTOR_NAMES, exact)}
-        score = math.floor(sum(exact) + 0.5)
+        contributions = {name: float(value) for name, value in zip(FACTOR_NAMES, exact)}
+        score = math.floor(sum(exact) + Fraction(1, 2))
         level = risk_level(score, config["level_thresholds"])
     inputs = {key: batch.get(key) for key in (
         "item_id", "item_type", "name", "category_id", "category_name", "quantity", "display_unit",
@@ -113,9 +113,10 @@ def calculate(batch, config, calculation_date, reminders=()):
         "storage_location", "storage_condition", "min_stock", "stock_status",
     )}
     inputs["effective_expiry"] = expiry.isoformat() if expiry else None
+    inputs.update(history_days=history_days, oldest_triggered_date=oldest_triggered_date)
     return {"item_id": batch["item_id"], "model_version": config["model_version"],
             "calculation_date": calculation_date, "calculated_at": now(), "days_left": days_left,
-            "input_snapshot": inputs, "factors": factors, "contributions": contributions,
+            "input_snapshot": inputs, "config": dict(config), "factors": factors, "contributions": contributions,
             "score": score, "level": level, "data_state": state, "confidence": confidence}
 
 
@@ -135,7 +136,7 @@ def completeness(batch):
             if batch.get("opened_rule") == "LIMITED":
                 total += 1
                 filled += int(batch.get("opened_days") is not None)
-    return round(filled * 100 / total, 2)
+    return round(filled * 100 / total, 1)
 
 
 def risk_level(score, thresholds):
@@ -160,10 +161,23 @@ def list_snapshots(filters):
 
 def get_snapshot(item_id):
     refresh_item(item_id)
-    result = repo.snapshot(item_id)
+    result = get_latest_snapshot(item_id)
     if result is None:
         raise ApiError("STATE_CONFLICT", "该批次当前状态不参与风险评分", 409)
-    result["config"] = active_config(result["item_type"])
+    return result
+
+
+def get_latest_snapshot(item_id):
+    """读取最近保存的快照及其参数版本，不触发派生刷新。"""
+    result = repo.snapshot(item_id)
+    if result is not None:
+        config = result.get("config")
+        if config is None:  # 兼容尚未在输入摘要中写入参数的快照。
+            kind = result["item_type"]
+            baseline = default_config(kind)
+            config = (baseline if result["model_version"] == baseline["model_version"]
+                      else repo.config_version(kind, result["model_version"]))
+        result["config"] = config
     return result
 
 
@@ -171,7 +185,7 @@ def get_config(filters):
     item_type = filters.get("item_type")
     validate_enum(item_type, ItemType, "item_type")
     current = active_config(item_type)
-    return {"current": current, "versions": repo.config_versions(item_type)}
+    return {"default": default_config(item_type), "current": current, "versions": repo.config_versions(item_type)}
 
 
 def validated_config(payload):
@@ -203,7 +217,7 @@ def save_config(payload):
     with transaction() as connection:
         config["model_version"] = repo.next_version(config["item_type"], connection)
         config_id = repo.insert_config(connection, config)
-    return active_config(config["item_type"]) | {"config_id": config_id}
+    return config | {"config_id": config_id, "is_current": True}
 
 
 def preview_config(payload):
@@ -219,15 +233,12 @@ def preview_config(payload):
     if batch["stock_status"] != "ACTIVE" or batch["quantity"] <= 0:
         raise ApiError("STATE_CONFLICT", "该批次当前状态不参与风险评分", 409)
     day = today()
-    reminders = repo.unresolved_item_reminders(item_id)
-    current = calculate(batch, active_config(batch["item_type"]), day, reminders)
-    proposed = calculate(batch, config | {"model_version": "preview"}, day, reminders)
+    oldest = repo.oldest_reminder_dates([item_id]).get(item_id)
+    current = calculate(batch, active_config(batch["item_type"]), day, oldest_triggered_date=oldest)
+    proposed = calculate(batch, config | {"model_version": "preview"}, day, oldest_triggered_date=oldest)
     return {"item_id": item_id, "calculation_date": day,
             "current": _public_result(current), "proposed": _public_result(proposed)}
 
 
 def _public_result(snapshot):
-    return {key: snapshot[key] for key in (
-        "item_id", "model_version", "calculation_date", "days_left", "factors",
-        "contributions", "score", "level", "data_state", "confidence",
-    )}
+    return repo.present_snapshot(dict(snapshot))

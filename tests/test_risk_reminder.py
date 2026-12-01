@@ -113,8 +113,8 @@ def test_refresh_is_atomic_when_reminder_write_fails(app, client, monkeypatch):
     from app.services.remindercenter import service as reminders
     original = reminders.refresh_reminders
 
-    def fail(calculation_date, connection):
-        original(calculation_date, connection)
+    def fail(calculation_date, connection, item_ids=None):
+        original(calculation_date, connection, item_ids=item_ids)
         raise RuntimeError("failure after reminder writes")
 
     monkeypatch.setattr(reminders, "refresh_reminders", fail)
@@ -123,3 +123,25 @@ def test_refresh_is_atomic_when_reminder_write_fails(app, client, monkeypatch):
     with app.app_context():
         assert get_db().execute("SELECT count(*) FROM risk_snapshot").fetchone()[0] == 0
         assert get_db().execute("SELECT count(*) FROM reminder").fetchone()[0] == 0
+
+
+def test_partial_refresh_does_not_wake_another_batch_with_yesterdays_snapshot(app, client):
+    categories = setup_categories(app)
+    near = create(client, categories, package_expiry="2026-11-06")
+    other = create(client, categories, package_expiry="2026-12-30")
+    reminder = client.get("/api/reminders").json["data"]["items"][0]
+    assert reminder["source_id"] == near["item_id"]
+    url = f"/api/reminders/{reminder['reminder_id']}/action"
+    response = client.post(url, json={"action": "SNOOZE", "snooze_until": "2026-11-05"})
+    assert response.status_code == 200
+
+    app.config["DEMO_DATE"] = "2026-11-05"
+    assert client.post(f"/api/risk/refresh/{other['item_id']}").status_code == 200
+    with app.app_context():
+        row = get_db().execute("""SELECT s.calculation_date, r.status FROM reminder r
+            JOIN risk_snapshot s ON s.item_id=r.source_id WHERE r.reminder_id=?""",
+            (reminder["reminder_id"],)).fetchone()
+        assert tuple(row) == ("2026-11-04", "SNOOZED")
+    reloaded = client.get("/api/reminders").json["data"]["items"][0]
+    assert reloaded["reminder_id"] == reminder["reminder_id"]
+    assert reloaded["status"] == "UNREAD"

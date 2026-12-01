@@ -7,14 +7,16 @@
     <view wx:if="{{calculationDate}}" class="connection-detail">当前计算日期：{{calculationDate}}<view>服务时间：{{serverTime}}</view></view>
   </view>
   <state-panel state="{{state}}" message="{{message}}" bind:retry="checkConnection" />
-  <view class="card preference-form">
-    <view class="section-title">提醒偏好</view>
-    <label>食品提前天数<input type="number" value="{{preferences.food_lead_days}}" data-key="food_lead_days" bindinput="preferenceInput" /></label>
-    <label>药品提前天数<input type="number" value="{{preferences.medicine_lead_days}}" data-key="medicine_lead_days" bindinput="preferenceInput" /></label>
-    <view class="switch-row"><text>低库存提醒</text><switch checked="{{preferences.low_stock_enabled}}" data-key="low_stock_enabled" bindchange="preferenceSwitch" color="#28664b" /></view>
-    <view class="switch-row"><text>食品计划待办提醒</text><switch checked="{{preferences.plan_enabled}}" data-key="plan_enabled" bindchange="preferenceSwitch" color="#28664b" /></view>
-    <view class="muted">过期、信息待补充和停用待处置提醒始终开启。</view>
-    <button class="primary-button" loading="{{preferenceState === 'loading'}}" disabled="{{preferenceState === 'loading'}}" bindtap="savePreferences">保存提醒偏好</button>
-  </view>
+  <button class="secondary-button" bindtap="openRiskConfig">风险参数</button>
   <state-panel state="{{preferenceState}}" message="{{preferenceMessage}}" bind:retry="loadPreferences" />
+  <view wx:if="{{preferences}}" class="card preference-form">
+    <view class="section-title">提醒偏好</view>
+    <label>食品提前天数<input disabled="{{saving}}" type="number" value="{{preferences.food_lead_days}}" data-key="food_lead_days" bindinput="editPreference" /></label>
+    <label>药品提前天数<input disabled="{{saving}}" type="number" value="{{preferences.medicine_lead_days}}" data-key="medicine_lead_days" bindinput="editPreference" /></label>
+    <view class="switch-row"><text>低库存提醒</text><switch disabled="{{saving}}" checked="{{preferences.low_stock_enabled}}" data-key="low_stock_enabled" bindchange="editPreference" color="#28664b" /></view>
+    <view class="switch-row"><text>食品计划待办提醒</text><switch disabled="{{saving}}" checked="{{preferences.plan_enabled}}" data-key="plan_enabled" bindchange="editPreference" color="#28664b" /></view>
+    <view class="muted">默认提前量为食品 {{preferences.defaults.food_lead_days}} 天、药品 {{preferences.defaults.medicine_lead_days}} 天。过期、信息待补充和停用待处置提醒始终开启。</view>
+    <button class="primary-button" loading="{{saving}}" disabled="{{saving}}" bindtap="savePreferences">保存提醒偏好</button>
+    <view wx:if="{{saveMessage}}" role="status">{{saveMessage}}</view>
+  </view>
 </view>

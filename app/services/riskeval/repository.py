@@ -19,6 +19,12 @@ def config_versions(item_type, connection=None):
     )]
 
 
+def config_version(item_type, model_version):
+    row = get_db().execute("SELECT * FROM risk_config WHERE item_type=? AND model_version=?",
+                           (item_type, model_version)).fetchone()
+    return _config(row) if row else None
+
+
 def _config(row):
     value = dict(row)
     value["risk_weights"] = json.loads(value["risk_weights"])
@@ -28,10 +34,11 @@ def _config(row):
 
 
 def next_version(item_type, connection):
-    number = connection.execute(
-        "SELECT count(*) FROM risk_config WHERE item_type=?", (item_type,)
-    ).fetchone()[0] + 1
-    return f"{item_type}-v{number}"
+    prefix = f"{item_type}-v"
+    rows = connection.execute("SELECT model_version FROM risk_config WHERE item_type=?", (item_type,))
+    versions = (row[0][len(prefix):] for row in rows if row[0].startswith(prefix))
+    latest = max((int(number) for number in versions if number.isascii() and number.isdecimal()), default=0)
+    return f"{prefix}{latest + 1}"
 
 
 def insert_config(connection, config):
@@ -49,7 +56,10 @@ def batches(item_ids=None, connection=None):
     db = connection or get_db()
     where = ""
     params = []
-    if item_ids:
+    if item_ids is not None:
+        item_ids = [item_id for item_id in item_ids if 1 <= item_id <= 2**63 - 1]
+        if not item_ids:
+            return []
         marks = ",".join("?" for _ in item_ids)
         where = f"WHERE b.item_id IN ({marks})"
         params.extend(item_ids)
@@ -58,11 +68,18 @@ def batches(item_ids=None, connection=None):
         """ + where + " ORDER BY b.item_id", params)]
 
 
-def unresolved_item_reminders(item_id, connection=None):
+def oldest_reminder_dates(item_ids=None, connection=None):
+    """冻结本轮评分前的有效物品提醒，不在每个批次循环中逐笔读库。"""
     db = connection or get_db()
-    return [dict(row) for row in db.execute("""SELECT * FROM reminder
-        WHERE source_kind='ITEM' AND source_id=? AND status!='RESOLVED'
-        ORDER BY triggered_date, reminder_id""", (item_id,))]
+    sql = """SELECT source_id, min(triggered_date) AS oldest FROM reminder
+             WHERE source_kind='ITEM' AND status!='RESOLVED'"""
+    params = []
+    if item_ids is not None:
+        params = [item_id for item_id in item_ids if 1 <= item_id <= 2**63 - 1]
+        if not params:
+            return {}
+        sql += " AND source_id IN (" + ",".join("?" for _ in params) + ")"
+    return {row["source_id"]: row["oldest"] for row in db.execute(sql + " GROUP BY source_id", params)}
 
 
 def upsert_snapshot(connection, snapshot):
@@ -78,7 +95,7 @@ def upsert_snapshot(connection, snapshot):
           data_state=excluded.data_state, confidence=excluded.confidence""", (
         snapshot["item_id"], snapshot["model_version"], snapshot["calculation_date"],
         snapshot["calculated_at"], snapshot["days_left"],
-        json.dumps(snapshot["input_snapshot"], ensure_ascii=False),
+        json.dumps(snapshot["input_snapshot"] | {"config": snapshot["config"]}, ensure_ascii=False),
         json.dumps(snapshot["factors"], ensure_ascii=False) if snapshot["factors"] is not None else None,
         json.dumps(snapshot["contributions"], ensure_ascii=False) if snapshot["contributions"] is not None else None,
         snapshot["score"], snapshot["level"], snapshot["data_state"], snapshot["confidence"],
@@ -93,6 +110,8 @@ def delete_snapshots(connection, item_ids):
 
 
 def snapshot(item_id, connection=None):
+    if not 1 <= item_id <= 2**63 - 1:
+        return None
     db = connection or get_db()
     row = db.execute(_snapshot_sql() + " WHERE s.item_id=?", (item_id,)).fetchone()
     return _snapshot(row) if row else None
@@ -130,15 +149,44 @@ def _snapshot(row):
     value = dict(row)
     for key in ("input_snapshot", "factors", "contributions"):
         value[key] = json.loads(value[key]) if value[key] is not None else None
-    value["explanation"] = explanation(value.get("contributions"))
+    value["config"] = value["input_snapshot"].pop("config", None)
+    # 只读协作接口可在库存已变更、尚未刷新时调用，返回的资料必须对应本次评分。
+    for field, original in value["input_snapshot"].items():
+        if field in value:
+            value[field] = original
+    return present_snapshot(value)
+
+
+def present_snapshot(value):
+    inputs = value["input_snapshot"]
+    config = value.get("config") or {}
+    value["status_score"] = 100 if value["data_state"] == "EXPIRED" else None
+    value["explanation"] = explanation(value["contributions"], inputs, config, value["days_left"])
+    if value["factors"] is not None:
+        value["factors"] = {name: round(factor, 4) for name, factor in value["factors"].items()}
+    if value["contributions"] is not None:
+        value["contributions"] = {name: round(part, 2) for name, part in value["contributions"].items()}
     return value
 
 
-def explanation(contributions):
+def explanation(contributions, inputs, config, days_left):
     if not contributions:
         return []
     labels = {"T": "期限接近", "O": "已经开封", "Q": "数量风险", "S": "储存信息缺失", "H": "历史提醒持续"}
     order = {name: index for index, name in enumerate(("T", "O", "Q", "S", "H"))}
     ranked = sorted(((key, value) for key, value in contributions.items() if value > 0),
                     key=lambda pair: (-pair[1], order[pair[0]]))[:2]
-    return [{"factor": key, "label": labels[key], "contribution": value} for key, value in ranked]
+    evidence = {
+        "T": f"剩余 {days_left} 天，时间窗口 {config.get('time_window', '未知')} 天",
+        "O": f"开封日期 {inputs.get('opened_date')}",
+        "S": "储存说明未填写",
+    }
+    if inputs.get("item_type") == "FOOD":
+        evidence["Q"] = f"余量 {inputs.get('quantity')} 份，数量基准 {config.get('food_quantity_base', '未知')} 份"
+    else:
+        unit = inputs.get("display_unit", "")
+        evidence["Q"] = f"余量 {inputs.get('quantity')} {unit}，最低库存 {inputs.get('min_stock')} {unit}"
+    if inputs.get("history_days") is not None:
+        evidence["H"] = f"最早有效提醒触发于 {inputs.get('oldest_triggered_date')}，已持续 {inputs['history_days']} 天"
+    return [{"factor": key, "label": labels[key], "contribution": round(value, 2), "evidence": evidence.get(key)}
+            for key, value in ranked]

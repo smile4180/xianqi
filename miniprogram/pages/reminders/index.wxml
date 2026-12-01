@@ -1,21 +1,28 @@
 <view class="page">
-  <page-header title="提醒中心" subtitle="集中查看食品、药品与食品计划提醒 · 未读 {{unreadCount}}" />
+  <page-header title="提醒中心" />
   <view class="card filter-row">
-    <picker range="{{filterLabels}}" data-key="filter" data-source="filters" bindchange="pick"><view>状态：{{filter}}</view></picker>
-    <picker range="{{typeLabels}}" data-key="itemType" data-source="types" bindchange="pick"><view>类型：{{itemType || '全部'}}</view></picker>
+    <picker disabled="{{busyId > 0}}" range="{{filterLabels}}" value="{{filterIndex}}" data-key="filterIndex" bindchange="pick"><view>{{filterLabels[filterIndex]}}</view></picker>
+    <picker disabled="{{busyId > 0}}" range="{{typeLabels}}" value="{{typeIndex}}" data-key="typeIndex" bindchange="pick"><view>{{typeLabels[typeIndex]}}</view></picker>
+    <picker disabled="{{busyId > 0}}" range="{{kindLabels}}" value="{{kindIndex}}" data-key="kindIndex" bindchange="pick"><view>{{kindLabels[kindIndex]}}</view></picker>
   </view>
+  <view wx:if="{{feedback}}" class="card" role="status">{{feedback}}</view>
   <state-panel state="{{state}}" message="{{message}}" bind:retry="load" />
-  <view wx:if="{{state === 'idle' && !items.length}}" class="card muted">当前没有符合条件的提醒。</view>
-  <view wx:for="{{items}}" wx:key="reminder_id" class="card reminder-card">
-    <view class="top"><text class="type">{{item.reminder_type}}</text><text class="status">{{item.status}}</text></view>
-    <view class="title">{{item.item_name || '计划事项'}}</view>
-    <view>{{item.message}}</view>
-    <view class="muted">触发：{{item.triggered_date}}{{item.due_date ? ' · 截止：' + item.due_date : ''}}</view>
-    <button class="link-button" data-target="{{item.target}}" bindtap="open">前往处理</button>
-    <view wx:if="{{item.status !== 'RESOLVED'}}" class="actions">
-      <button size="mini" data-id="{{item.reminder_id}}" data-action="READ" loading="{{busyId === item.reminder_id}}" bindtap="action">标记已读</button>
-      <button wx:if="{{item.reminder_type !== 'EXPIRED'}}" size="mini" data-id="{{item.reminder_id}}" data-action="SNOOZE" loading="{{busyId === item.reminder_id}}" bindtap="action">稍后提醒</button>
+  <block wx:if="{{state === 'idle'}}">
+    <view class="card"><view class="section-title">未读 {{unreadCount}}</view>
+      <text wx:for="{{counts}}" wx:key="label">{{item.label}} {{item.count}}　</text>
     </view>
-  </view>
-  <view class="card" wx:if="{{items.length}}"><view class="muted">“稍后提醒”使用下方日期；日期必须晚于今天，且不能晚于已知截止日。</view><picker mode="date" value="{{snoozeUntil}}" bindchange="date"><view class="date-picker">再次显示日期：{{snoozeUntil || '请选择'}}</view></picker></view>
+    <view wx:if="{{!items.length}}" class="card muted">当前没有符合条件的提醒。</view>
+    <view wx:for="{{items}}" wx:key="reminder_id" class="card reminder-card">
+      <view class="top"><text class="type">{{item.typeLabel}}</text><text class="status">{{item.statusLabel}}</text></view>
+      <view class="title">{{item.item_name || '历史提醒'}}</view>
+      <view>{{item.message}}</view>
+      <view class="muted">触发 {{item.triggered_date}}{{item.due_date ? ' · 截止 ' + item.due_date : ''}}</view>
+      <view wx:if="{{item.status === 'SNOOZED'}}" class="muted">再次显示 {{item.snooze_until}}</view>
+      <button wx:if="{{item.target}}" class="link-button" disabled="{{busyId > 0}}" data-id="{{item.reminder_id}}" bindtap="open">{{item.status === 'RESOLVED' ? '查看关联记录' : '前往处理'}}</button>
+      <view wx:if="{{item.status !== 'RESOLVED'}}" class="actions">
+        <button wx:if="{{item.status === 'UNREAD'}}" size="mini" disabled="{{busyId > 0}}" data-id="{{item.reminder_id}}" data-action="READ" bindtap="action">标记已读</button>
+        <picker wx:if="{{item.canSnooze}}" disabled="{{busyId > 0}}" mode="date" value="{{firstSnoozeDay}}" start="{{firstSnoozeDay}}" end="{{item.due_date || '9999-12-31'}}" data-id="{{item.reminder_id}}" data-action="SNOOZE" bindchange="action"><view class="date-picker">选择稍后提醒日期</view></picker>
+      </view>
+    </view>
+  </block>
 </view>

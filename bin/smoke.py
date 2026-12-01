@@ -41,10 +41,14 @@ def main():
         else:
             raise RuntimeError(f"Server not ready: {last_error}")
         assert health["ok"] and health["data"]["schema_version"] == 1
-        for path in ("/api/categories?item_type=FOOD", "/api/food/items", "/api/medicine/items"):
+        for path in ("/api/categories?item_type=FOOD", "/api/food/items", "/api/medicine/items",
+                     "/api/risk/snapshots"):
             with opener.open(base + path, timeout=2) as response:
                 body = json.load(response)
                 assert response.status == 200 and body["ok"] and isinstance(body["data"], list)
+        with opener.open(base + "/api/reminders", timeout=2) as response:
+            reminders = json.load(response)["data"]
+            assert isinstance(reminders["items"], list) and reminders["unread_count"] >= 0
         for path, status, code in [
             ("/api/plans/current", 501, "NOT_IMPLEMENTED"),
             ("/api/missing", 404, "NOT_FOUND"),
@@ -55,7 +59,7 @@ def main():
             except HTTPError as error:
                 body = json.load(error)
                 assert error.code == status and body["error"]["error_code"] == code
-        print("HTTP smoke passed: health, categories and inventory 200; plans 501; missing route 404.")
+        print("HTTP smoke passed: health, categories, inventory, risk and reminders 200; plans 501; missing route 404.")
     except BaseException as error:
         failure = error
         raise

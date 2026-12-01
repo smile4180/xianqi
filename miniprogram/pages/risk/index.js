@@ -1,27 +1,33 @@
 const risk = require('../../services/risk');
 const { navigate } = require('../../utils/navigation');
+const { rating } = require('../../utils/risk');
 
 Page({
-  data: { state: 'idle', message: '', items: [], itemType: '', level: '', name: '',
+  data: { state: 'loading', message: '', items: [], typeIndex: 0, levelIndex: 0, name: '', location: '',
     types: ['', 'FOOD', 'MEDICINE'], typeLabels: ['全部', '食品', '药品'],
-    levels: ['', '正常', '关注', '预警', '紧急'] },
-  onShow() { this.load(); },
-  onUnload() { this.version = (this.version || 0) + 1; },
+    levels: ['', '正常', '关注', '预警', '紧急'], levelLabels: ['全部', '正常', '关注', '预警', '紧急'] },
+  onShow() { return this.load(); },
+  onUnload() { this.version++; },
   async load() {
     const version = this.version = (this.version || 0) + 1;
-    this.setData({ state: 'loading', message: '' });
+    const d = this.data;
+    this.setData({ state: 'loading', message: '', items: [] });
     try {
-      const items = await risk.list_snapshots({ item_type: this.data.itemType, level: this.data.level, name: this.data.name });
-      if (version === this.version) this.setData({ state: 'idle', items });
+      const list = await risk.list_snapshots({ item_type: d.types[d.typeIndex], level: d.levels[d.levelIndex],
+        name: d.name, storage_location: d.location });
+      if (version === this.version) this.setData({ state: 'idle', items: list.map(item => ({ ...item, rating: rating(item) })) });
     } catch (error) {
-      if (version === this.version) this.setData({ state: 'error', message: error.message, items: [] });
+      if (version === this.version) this.setData({ state: 'error', message: error.message });
     }
   },
-  inputName(e) { this.setData({ name: e.detail.value }); },
+  input(e) { this.setData({ [e.currentTarget.dataset.key]: e.detail.value }); },
   pick(e) {
-    const { key, source } = e.currentTarget.dataset;
-    this.setData({ [key]: this.data[source][Number(e.detail.value)] });
-    this.load();
+    this.setData({ [e.currentTarget.dataset.key]: Number(e.detail.value) });
+    return this.load();
+  },
+  reset() {
+    this.setData({ typeIndex: 0, levelIndex: 0, name: '', location: '' });
+    return this.load();
   },
   detail(e) { navigate('riskDetail', { item_id: e.currentTarget.dataset.id }); },
   openConfig() { navigate('riskConfig'); },
