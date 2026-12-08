@@ -1,1 +1,27 @@
-/* 页面沿用 app.wxss 公共布局。 */
+.field-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid #edf0e9;
+}
+.tabs {
+  display: flex;
+  margin-top: 20rpx;
+}
+.tab {
+  flex: 1;
+  margin: 0 8rpx;
+  color: #28664b;
+  background: #edf4ec;
+  border-radius: 18rpx;
+}
+.tab.active {
+  color: #fff;
+  background: #28664b;
+}
+.metric {
+  font-size: 36rpx;
+  font-weight: 600;
+  margin: 12rpx 0;
+}

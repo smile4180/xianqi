@@ -45,8 +45,18 @@ def main():
             with opener.open(base + path, timeout=2) as response:
                 body = json.load(response)
                 assert response.status == 200 and body["ok"] and isinstance(body["data"], list)
+        # 计划与统计已实现：未建计划时读接口也应 200，且 data 为 null。
+        with opener.open(base + "/api/plans/current", timeout=2) as response:
+            body = json.load(response)
+            assert response.status == 200 and body["ok"] and body["data"] is None
+        with opener.open(base + "/api/summary", timeout=2) as response:
+            body = json.load(response)
+            assert response.status == 200 and body["ok"] and "today_plan" in body["data"]
+        with opener.open(base + "/api/stats", timeout=2) as response:
+            body = json.load(response)
+            assert response.status == 200 and body["ok"] and "completion" in body["data"]
         for path, status, code in [
-            ("/api/plans/current", 501, "NOT_IMPLEMENTED"),
+            ("/api/plans/999/entries", 404, "NOT_FOUND"),
             ("/api/missing", 404, "NOT_FOUND"),
         ]:
             try:
@@ -55,7 +65,7 @@ def main():
             except HTTPError as error:
                 body = json.load(error)
                 assert error.code == status and body["error"]["error_code"] == code
-        print("HTTP smoke passed: health, categories and inventory 200; plans 501; missing route 404.")
+        print("HTTP smoke passed: health, categories, inventory, plans and stats 200; missing plan and route 404.")
     except BaseException as error:
         failure = error
         raise

@@ -1,1 +1,55 @@
-/* 页面沿用 app.wxss 公共布局。 */
+.field-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid #edf0e9;
+}
+.field-row input {
+  text-align: right;
+  flex: 1;
+  margin-left: 24rpx;
+}
+.plan-row {
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid #edf0e9;
+}
+.plan-row:last-child {
+  border-bottom: 0;
+}
+.plan-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.plan-name {
+  font-weight: 600;
+}
+.plan-actions {
+  display: flex;
+  margin-top: 12rpx;
+}
+.plan-actions button {
+  margin: 0 16rpx 0 0;
+  color: #28664b;
+  background: #edf4ec;
+}
+.adjust-box {
+  margin-top: 16rpx;
+  padding: 16rpx 20rpx;
+  background: #f6f8f4;
+  border-radius: 18rpx;
+}
+.adjust-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12rpx;
+}
+.adjust-actions button {
+  margin: 0 0 0 16rpx;
+}
+.metric {
+  font-size: 38rpx;
+  font-weight: 600;
+  margin: 12rpx 0;
+}

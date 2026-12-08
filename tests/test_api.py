@@ -8,6 +8,9 @@ from app.commonbase.db import TABLES, get_db
 
 CONTRACTS = json.loads((Path(__file__).resolve().parents[1] / "docs/api-routes.json").read_text(encoding="utf-8"))
 
+# 已实现的业务模块：不再是“占位 501”，因此从“未实现即 501”的参数化里排除。
+IMPLEMENTED = ("foodstock", "medicinestock", "planstats")
+
 
 def test_health(client):
     response = client.get("/api/health")
@@ -18,7 +21,7 @@ def test_health(client):
     assert data["schema_version"] == 1
 
 
-@pytest.mark.parametrize("contract", [c for c in CONTRACTS if c["module"] not in ("foodstock", "medicinestock")],
+@pytest.mark.parametrize("contract", [c for c in CONTRACTS if c["module"] not in IMPLEMENTED],
                          ids=lambda c: f'{c["method"]} {c["path"]}')
 def test_all_business_routes_fail_explicitly_without_writes(app, client, contract):
     path = re.sub(r"\{\w+\}", "1", contract["path"])
@@ -28,6 +31,19 @@ def test_all_business_routes_fail_explicitly_without_writes(app, client, contrac
     assert response.json["error"]["error_code"] == "NOT_IMPLEMENTED"
     with app.app_context():
         for table in TABLES:
+            assert get_db().execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("contract", [c for c in CONTRACTS if c["module"] == "planstats"],
+                         ids=lambda c: f'{c["method"]} {c["path"]}')
+def test_planstats_routes_are_no_longer_placeholders(app, client, contract):
+    """计划与统计接口已实现：未建计划时读接口返回 200，写接口返回字段校验错误，都不再是 501。"""
+    path = re.sub(r"\{\w+\}", "1", contract["path"])
+    response = client.open(path, method=contract["method"], json={})
+    assert response.status_code != 501
+    assert response.json["error"]["error_code"] != "NOT_IMPLEMENTED" if response.status_code >= 400 else True
+    with app.app_context():
+        for table in ("daily_plan", "plan_entry"):
             assert get_db().execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
 
 
@@ -57,4 +73,3 @@ def test_unexpected_errors_do_not_expose_details(app):
     assert response.status_code == 500
     assert response.json["error"]["error_code"] == "SERVER_ERROR"
     assert "private" not in response.text
-

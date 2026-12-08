@@ -1,4 +1,72 @@
 <view class="page">
   <page-header title="七日计划" subtitle="在每日处理容量内安排食品" />
-  <module-placeholder title="食品处理计划" description="生成七日安排，查看、调整和完成每天的食品计划。" />
+
+  <view class="card">
+    <view class="section-title">生成计划</view>
+    <picker mode="date" value="{{startDate}}" bindchange="onStartDate">
+      <view class="field-row"><text>起始日</text><text>{{startDate}}</text></view>
+    </picker>
+    <view class="field-row">
+      <text>每日容量（份）</text>
+      <input type="number" value="{{capacity}}" bindinput="onCapacity" placeholder="1—9999" />
+    </view>
+    <view class="field-row">
+      <text>替换当前计划</text>
+      <switch checked="{{replaceCurrent}}" bindchange="onReplace" />
+    </view>
+    <button class="primary-button" loading="{{busy}}" bindtap="generate">生成七日计划</button>
+  </view>
+
+  <state-panel state="{{state}}" message="{{message}}" bind:retry="load" />
+
+  <block wx:if="{{state === 'idle' && !view}}">
+    <module-placeholder title="还没有当前计划" description="选择起始日与每日容量后生成七日安排。" />
+  </block>
+
+  <block wx:if="{{state === 'idle' && view}}">
+    <view class="card">
+      <view class="section-title">当前计划</view>
+      <view class="muted">{{view.start_date}} 至 {{view.end_date}} · 每日容量 {{view.daily_capacity}} 份</view>
+      <view class="metric">{{view.progressText}}</view>
+      <view class="muted">完成率 {{view.progressRate}}　潜在浪费 {{view.potential_waste}} 份</view>
+      <button class="secondary-button" loading="{{busy}}" bindtap="reschedule">按余量重排</button>
+      <view wx:if="{{view.unassignedText.length}}" class="muted">
+        <view wx:for="{{view.unassignedText}}" wx:key="index">未安排：{{item}}</view>
+      </view>
+    </view>
+
+    <view wx:for="{{view.days}}" wx:key="plan_date" class="card">
+      <view class="section-title">{{item.plan_date}} · 已排 {{item.planned_quantity}}/{{item.capacity}} 份</view>
+      <view wx:if="{{!item.entries.length}}" class="muted">这天没有安排</view>
+
+      <view wx:for="{{item.entries}}" wx:for-item="entry" wx:key="entry_id" class="plan-row">
+        <view class="plan-line">
+          <text class="plan-name">{{entry.name}} {{entry.quantity}} {{entry.display_unit}}</text>
+          <text class="tag">{{entry.statusText}}</text>
+        </view>
+        <view class="muted">批次 #{{entry.item_id}}　截止 {{entry.expiryText}}　余 {{entry.stock_quantity}} {{entry.display_unit}} {{entry.levelText}}</view>
+        <view wx:if="{{entry.reason}}" class="muted">原因：{{entry.reason}}</view>
+
+        <view wx:if="{{entry.canAction}}" class="plan-actions">
+          <button size="mini" data-entry="{{entry}}" bindtap="complete">完成</button>
+          <button size="mini" data-entry="{{entry}}" bindtap="skip">跳过</button>
+          <button size="mini" data-entry="{{entry}}" bindtap="openAdjust">调整</button>
+        </view>
+
+        <view wx:if="{{adjusting === entry.entry_id}}" class="adjust-box">
+          <picker mode="date" value="{{adjustDate}}" bindchange="onAdjustDate">
+            <view class="field-row"><text>新日期</text><text>{{adjustDate}}</text></view>
+          </picker>
+          <view class="field-row">
+            <text>新份数</text>
+            <input type="number" value="{{adjustQuantity}}" bindinput="onAdjustQuantity" />
+          </view>
+          <view class="adjust-actions">
+            <button size="mini" class="secondary-button" bindtap="closeAdjust">取消</button>
+            <button size="mini" class="primary-button" data-entry="{{entry}}" bindtap="submitAdjust">确认调整</button>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
 </view>
