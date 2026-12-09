@@ -1,5 +1,5 @@
 const reminder = require('../../services/reminder');
-const { navigate, openPlanEntry } = require('../../utils/navigation');
+const { navigate, takeTabParams } = require('../../utils/navigation');
 
 const typeNames = { EXPIRED: '已过期', INFO: '信息待补充', NEAR: '临期或高优先级',
   LOW_STOCK: '低库存', STOPPED: '停用待处置', PLAN: '计划待办' };
@@ -16,7 +16,14 @@ Page({
     filterLabels: ['当前', '未读', '已读', '稍后', '已解决'], types: ['', 'FOOD', 'MEDICINE'],
     typeLabels: ['所有物品', '食品', '药品'], kinds: ['', ...Object.keys(typeNames)],
     kindLabels: ['所有原因', ...Object.values(typeNames)], busyId: 0, feedback: '' },
-  onShow() { this.visible = true; return this.load(); },
+  onShow() {
+    this.visible = true;
+    const target = takeTabParams('reminders');
+    if (target && target.filter === 'UNREAD') {
+      this.setData({ filterIndex: this.data.filters.indexOf('UNREAD'), typeIndex: 0, kindIndex: 0, feedback: '' });
+    }
+    return this.load();
+  },
   onHide() { this.visible = false; this.version++; },
   onUnload() { this.onHide(); },
   async load() {
@@ -67,9 +74,11 @@ Page({
         this.setData({ items: displayed, unreadCount: result.unread_count });
       }
       const target = item.target;
-      if (target.page === 'plan') openPlanEntry(target);
+      if (target.page === 'plan') navigate('plan', {
+        plan_id: target.plan_id, entry_id: target.entry_id, item_id: target.item_id,
+      });
       else if (item.reminder_type === 'INFO' && item.status !== 'RESOLVED') {
-        navigate('itemForm', { item_id: target.item_id, item_type: target.item_type, mode: 'OPEN' });
+        navigate('itemForm', { item_id: target.item_id, item_type: target.item_type, mode: target.mode || 'OPEN' });
       } else navigate('itemDetail', { item_id: target.item_id, item_type: target.item_type });
     } catch (error) { if (this.visible) this.setData({ feedback: error.message }); }
     finally { this.setData({ busyId: 0 }); }

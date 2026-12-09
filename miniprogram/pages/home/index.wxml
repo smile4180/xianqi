@@ -1,11 +1,45 @@
 <view class="page">
   <page-header title="鲜期管家" subtitle="食品与药品的库存、期限与处理记录" />
-  <module-placeholder title="今日概览" description="在这里查看临期物品、未读提醒与今日食品计划。" />
-  <view class="card">
-    <view class="section-title">常用入口</view>
-    <button wx:for="{{entries}}" wx:key="key" class="nav-row" data-route="{{item.key}}" bindtap="openPage">
-      <view><view>{{item.title}}</view><view class="muted">{{item.subtitle}}</view></view>
-      <text class="arrow">›</text>
+
+  <state-panel state="{{state}}" message="{{message}}" bind:retry="load" />
+
+  <block wx:if="{{state === 'idle' && view}}">
+    <view class="card">
+      <view class="section-title">今日食品计划</view>
+      <view class="muted">{{view.calculation_date}}</view>
+      <view class="metric">{{view.todaySummary}}</view>
+      <view class="muted">完成率 {{view.todayRate}}</view>
+      <button class="secondary-button" wx:if="{{!view.todayPlan.has_plan}}" bindtap="goPlan">去生成七日计划</button>
+      <button class="secondary-button" wx:else bindtap="goPlan">查看今日安排</button>
+    </view>
+
+    <view wx:for="{{['food', 'medicine']}}" wx:key="*this" wx:for-item="group" class="card">
+      <view class="section-title">{{group === 'food' ? '食品' : '药品'}}</view>
+      <view class="counter-row">
+        <view class="counter" bindtap="goInventory" data-group="{{group}}" data-metric="in_stock">
+          <view class="metric">{{view[group].in_stock_count}}</view><view class="muted">在库批次</view>
+        </view>
+        <view class="counter" bindtap="goInventory" data-group="{{group}}" data-metric="near_expiry">
+          <view class="metric">{{view[group].near_expiry_count}}</view><view class="muted">临期批次</view>
+        </view>
+        <view class="counter" bindtap="goInventory" data-group="{{group}}" data-metric="expired">
+          <view class="metric">{{view[group].expired_count}}</view><view class="muted">过期批次</view>
+        </view>
+      </view>
+      <view class="muted">临期口径 {{view[group].lead_days}} 天内</view>
+    </view>
+
+    <button class="nav-row" bindtap="goReminders">
+      <view><view>未读提醒</view><view class="muted">到期、临期与计划待办</view></view>
+      <view><text class="tag">{{view.unread}} 条</text><text class="arrow">›</text></view>
     </button>
-  </view>
+
+    <view class="card">
+      <view class="section-title">常用入口</view>
+      <button wx:for="{{entries}}" wx:key="key" class="nav-row" data-route="{{item.key}}" bindtap="openPage">
+        <view><view>{{item.title}}</view><view class="muted">{{item.subtitle}}</view></view>
+        <text class="arrow">›</text>
+      </button>
+    </view>
+  </block>
 </view>

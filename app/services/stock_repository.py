@@ -44,7 +44,7 @@ def get_events(item_id):
 
 
 def level_for_saved_event(item_id, event_id, day):
-    return get_db().execute("""SELECT s.level FROM item_batch b
+    return get_db().execute("""SELECT s.level, s.score FROM item_batch b
         LEFT JOIN risk_snapshot s ON s.item_id=b.item_id AND s.calculation_date=?
         WHERE b.item_id=? AND
         (SELECT MAX(event_id) FROM inventory_event WHERE item_id=b.item_id)=?""",

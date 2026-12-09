@@ -4,30 +4,41 @@ from pathlib import Path
 
 import pytest
 
-from app.commonbase.db import TABLES, get_db
+from app.commonbase.db import get_db
 
 CONTRACTS = json.loads((Path(__file__).resolve().parents[1] / "docs/api-routes.json").read_text(encoding="utf-8"))
-
 
 def test_health(client):
     response = client.get("/api/health")
     assert response.status_code == 200
     data = response.json["data"]
     assert data["calculation_date"] == "2026-11-04"
-    assert data["business_modules_implemented"] is False
+    assert data["business_modules_implemented"] is True
+    assert set(data["implemented_modules"]) == {contract["module"] for contract in CONTRACTS}
     assert data["schema_version"] == 1
+
+
+def test_published_routes_are_registered(app):
+    adapter = app.url_map.bind("localhost")
+    for contract in CONTRACTS:
+        path = re.sub(r"\{\w+\}", "1", contract["path"])
+        adapter.match(path, method=contract["method"])
 
 
 @pytest.mark.parametrize("contract", [c for c in CONTRACTS if c["module"] == "planstats"],
                          ids=lambda c: f'{c["method"]} {c["path"]}')
-def test_all_business_routes_fail_explicitly_without_writes(app, client, contract):
+def test_planstats_routes_on_empty_database(app, client, contract):
+    expected = {"generate_plan": 400, "get_current_plan": 200, "list_entries": 404,
+                "process_entry": 400, "reschedule_plan": 404, "get_summary": 200, "get_stats": 200}
     path = re.sub(r"\{\w+\}", "1", contract["path"])
     response = client.open(path, method=contract["method"], json={})
-    assert response.status_code == 501
-    assert response.json["ok"] is False
-    assert response.json["error"]["error_code"] == "NOT_IMPLEMENTED"
+    assert response.status_code == expected[contract["operation"]]
+    if response.status_code == 200:
+        assert response.json["ok"] is True
+    else:
+        assert response.json["error"]["error_code"] == {400: "VALIDATION_ERROR", 404: "NOT_FOUND"}[response.status_code]
     with app.app_context():
-        for table in TABLES:
+        for table in ("daily_plan", "plan_entry"):
             assert get_db().execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
 
 
@@ -57,4 +68,3 @@ def test_unexpected_errors_do_not_expose_details(app):
     assert response.status_code == 500
     assert response.json["error"]["error_code"] == "SERVER_ERROR"
     assert "private" not in response.text
-

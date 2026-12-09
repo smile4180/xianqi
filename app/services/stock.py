@@ -47,6 +47,8 @@ def refresh_status(item_ids, day, *, saved_item=None, event_id=None):
             if snapshot is None:
                 return False
             saved_item["level"] = snapshot["level"]
+            if "score" in saved_item:
+                saved_item["score"] = snapshot["score"]
         return True
     except FeatureNotImplemented:
         return False
@@ -213,8 +215,9 @@ def record_action(db, item_type, item_id, payload, day):
         if quantity > batch["quantity"]:
             raise ApiError("QUANTITY_EXCEEDED", f"当前仅余 {batch['quantity']} {batch['display_unit']}", 409, "quantity")
     remaining = batch["quantity"] - quantity
-    repo.save_batch(db, {"quantity": remaining, "stock_status": status if remaining else "ARCHIVED"}, item_id)
-    return repo.add_event(db, item_id, action, quantity, occurred, reason)
+    values = {"quantity": remaining, "stock_status": status if remaining else "ARCHIVED"}
+    repo.save_batch(db, values, item_id)
+    return repo.add_event(db, item_id, action, quantity, occurred, reason, changes(batch, values))
 
 
 def process_item(item_type, item_id, payload):

@@ -1,6 +1,6 @@
 const { api, describe } = require('../../utils/stock');
 const { categories } = require('../../services/system');
-const { navigate } = require('../../utils/navigation');
+const { navigate, takeTabParams } = require('../../utils/navigation');
 
 function blankFilters() {
   return { name: '', storage_location: '', category_id: '', dosage_form: '', opened: '', level: '', date_state: '', stock_status: '' };
@@ -14,7 +14,17 @@ Page({
     openedLabels: ['全部', '未开封', '已开封'], dateLabels: ['全部', '未临期', '临期', '已过期', '期限待确认'],
     stockLabels: ['全部', '在库', '已停用', '已归档'],
   },
-  onShow() { this.load(); },
+  onShow() {
+    const target = takeTabParams('inventory');
+    if (target) {
+      const { item_type, ...conditions } = target;
+      const filters = { ...blankFilters(), ...conditions };
+      this.setData({ itemType: item_type, filters, advanced: true, categoryText: '全部分类',
+        statusText: this.data.stockLabels[this.data.states.indexOf(filters.stock_status)],
+        dateText: this.data.dateLabels[this.data.dates.indexOf(filters.date_state)] });
+    }
+    return this.load();
+  },
   onUnload() { this.version++; },
   async load() {
     const version = this.version = (this.version || 0) + 1;

@@ -61,7 +61,7 @@ function loadPage(name) {
   let page;
   const path = require.resolve(`../miniprogram/pages/${name}/index`);
   global.Page = (definition) => {
-    page = { ...definition, data: structuredClone(definition.data), setData(update) {
+    page = { ...definition, data: structuredClone(definition.data), setData(update, rendered) {
       for (const [key, value] of Object.entries(update)) {
         if (key.includes('.')) {
           const [group, field] = key.split('.');
@@ -69,6 +69,7 @@ function loadPage(name) {
         }
         else this.data[key] = value;
       }
+      if (rendered) rendered();
     } };
   };
   try { delete require.cache[path]; require(path); } finally { delete global.Page; }
@@ -233,9 +234,20 @@ test('opening an information reminder marks it read before navigating to its own
   assert.deepEqual(destinations, ['/pages/item-form/index?item_id=42&item_type=MEDICINE&mode=OPEN']);
 });
 
+test('missing storage information opens the batch editor', async () => {
+  const destinations = [];
+  global.wx = { navigateTo(o) { destinations.push(o.url); } };
+  const page = loadPage('reminders');
+  page.setData({ state: 'idle', items: [{ reminder_id: 6, status: 'READ', reminder_type: 'INFO',
+    target: { page: 'itemDetail', mode: 'edit', item_type: 'FOOD', item_id: 9 } }] });
+  await page.open(event({ id: 6 }));
+  assert.deepEqual(destinations, ['/pages/item-form/index?item_id=9&item_type=FOOD&mode=edit']);
+});
+
 test('plan tab receives the selected entry ID once without a query string', async () => {
-  const calls = []; const tabs = [];
-  global.wx = { request(o) { calls.push(o); }, switchTab(o) { tabs.push(o.url); } };
+  const calls = []; const tabs = []; const scrolls = [];
+  global.wx = { request(o) { calls.push(o); }, switchTab(o) { tabs.push(o.url); },
+    pageScrollTo(o) { scrolls.push(o.selector); } };
   const reminders = loadPage('reminders');
   const show = reminders.onShow();
   receive(calls[0], reminderList([{ reminder_id: 12, status: 'READ', reminder_type: 'PLAN',
@@ -244,10 +256,101 @@ test('plan tab receives the selected entry ID once without a query string', asyn
   await reminders.open(event({ id: 12 }));
   assert.deepEqual(tabs, ['/pages/plan/index']);
   const plan = loadPage('plan');
-  plan.onShow();
+  const first = plan.onShow();
   assert.deepEqual(plan.data.reminderTarget, { item_id: 42, entry_id: 19, plan_id: 5 });
-  plan.onShow();
+  const entry = { entry_id: 19, item_id: 42, entry_status: 'PENDING' };
+  const current = { plan_id: 5, entries: [entry], days: [{ entries: [entry] }],
+    progress: { completed_quantity: 0, total_quantity: 2, completion_rate: 0 } };
+  receive(calls[1], current);
+  receive(calls[2], { calculation_date: '2026-11-04' });
+  receive(calls[3], []);
+  await first;
+  assert.equal(plan.data.startDate, '2026-11-04');
+  assert.equal(plan.data.selectedEntryId, 19);
+  assert.deepEqual(scrolls, ['#plan-entry-19']);
+  const second = plan.onShow();
+  receive(calls[4], current);
+  await second;
   assert.equal(plan.data.reminderTarget, null);
+  assert.equal(plan.data.selectedEntryId, 0);
+  assert.deepEqual(scrolls, ['#plan-entry-19']);
+});
+
+test('generating with no eligible batches keeps the existing plan and sends the selected food scope', async () => {
+  const calls = [];
+  global.wx = { request(o) { calls.push(o); }, showToast() {} };
+  const page = loadPage('plan');
+  const show = page.onShow();
+  receive(calls[0], { plan_id: 7, entries: [], days: [], progress: { total_quantity: 0, completed_quantity: 0 } });
+  receive(calls[1], { calculation_date: '2026-11-04' });
+  receive(calls[2], [{ category_id: 3, category_name: '果蔬' }]);
+  await show;
+  page.onCategory(event({}, '1'));
+  page.onLocation(event({}, ' 冰箱 '));
+  const save = page.generate();
+  assert.equal(calls[3].data.start_date, '2026-11-04');
+  assert.deepEqual(calls[3].data.scope, { category_id: 3, storage_location: '冰箱' });
+  receive(calls[3], { plan: null, message: '没有符合条件的食品' });
+  await save;
+  assert.equal(page.data.view.plan_id, 7);
+});
+
+test('summary opens the matching medicine inventory and unread reminders with fresh filters', async () => {
+  const calls = []; const tabs = [];
+  global.wx = { request(o) { calls.push(o); }, switchTab(o) { tabs.push(o.url); } };
+  const home = loadPage('home');
+  const show = home.onShow();
+  receive(calls[0], { medicine: { detail_query: { near_expiry: {
+    item_type: 'MEDICINE', stock_status: 'ACTIVE', date_state: 'NEAR',
+  } } } });
+  await show;
+  home.goInventory(event({ group: 'medicine', metric: 'near_expiry' }));
+  const inventory = loadPage('inventory');
+  inventory.data.filters.name = '上次查询';
+  const opened = inventory.onShow();
+  assert.match(calls[1].url, /\/medicine\/items$/);
+  assert.deepEqual(calls[1].data, { stock_status: 'ACTIVE', date_state: 'NEAR' });
+  receive(calls[1], []);
+  receive(calls[2], []);
+  await opened;
+  assert.equal(inventory.data.advanced, true);
+  home.goReminders();
+  const reminders = loadPage('reminders');
+  reminders.setData({ typeIndex: 2, kindIndex: 1 });
+  const unread = reminders.onShow();
+  assert.deepEqual(calls[3].data, { filter: 'UNREAD' });
+  receive(calls[3], reminderList([]));
+  await unread;
+  assert.deepEqual(tabs, ['/pages/inventory/index', '/pages/reminders/index']);
+});
+
+test('statistics adopts the server range and applies the latest type and category filters', async () => {
+  const calls = [];
+  global.wx = { request(o) { calls.push(o); } };
+  const page = loadPage('stats');
+  const initial = page.onShow();
+  const base = { range: { from: '2026-10-29', to: '2026-11-04' }, food: { unit: '份' }, medicine: { groups: [] } };
+  const groups = [{ category_id: 3, category_name: '果蔬', item_type: 'FOOD' },
+    { category_id: 8, category_name: '外用药', item_type: 'MEDICINE' }];
+  assert.deepEqual(calls[0].data, {});
+  receive(calls[0], base);
+  receive(calls[1], groups);
+  await initial;
+  assert.equal(page.data.from, base.range.from);
+  const food = page.onCategory(event({}, 1));
+  assert.equal(calls[2].data.category_id, 3);
+  const medicine = page.changeType(event({ type: 'MEDICINE' }));
+  assert.deepEqual(calls[3].data, { ...base.range, item_type: 'MEDICINE' });
+  receive(calls[3], base);
+  await medicine;
+  calls[2].fail({ errMsg: 'timeout' });
+  await food;
+  assert.equal(page.data.state, 'idle');
+  assert.deepEqual(page.data.categoryOptions.map(item => item.category_id), ['', 8]);
+  const external = page.onCategory(event({}, 1));
+  assert.deepEqual(calls[4].data, { ...base.range, item_type: 'MEDICINE', category_id: 8 });
+  receive(calls[4], base);
+  await external;
 });
 
 test('risk results keep expired status scores, missing scores and ordinary zero scores distinct', () => {

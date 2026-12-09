@@ -9,7 +9,8 @@ bp = Blueprint("plan", __name__, url_prefix="/api")
 
 @bp.route("/plans/generate", methods=["POST"])
 def generate_plan():
-    return success(service.generate_plan(json_object()), status=201)
+    result = service.generate_plan(json_object())
+    return success(result, status=201 if result["plan"] is not None else 200)
 
 
 @bp.route("/plans/current", methods=["GET"])

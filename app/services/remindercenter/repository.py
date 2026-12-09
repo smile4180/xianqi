@@ -49,11 +49,13 @@ def pending_entries(connection, calculation_date):
           AND e.plan_date<=? ORDER BY e.entry_id""", (calculation_date,))]
 
 
-def all_records(connection, item_ids=None):
-    sql = "SELECT * FROM reminder"
-    if item_ids is not None:
-        sql += " WHERE source_kind='ITEM' AND source_id IN (" + ",".join("?" for _ in item_ids) + ")"
-    return [dict(row) for row in connection.execute(sql, item_ids or ())]
+def source_records(connection, source_kind, ids=None):
+    sql = "SELECT * FROM reminder WHERE source_kind=?"
+    params = [source_kind]
+    if ids is not None:
+        sql += " AND source_id IN (" + ",".join("?" for _ in ids) + ")"
+        params.extend(ids)
+    return [dict(row) for row in connection.execute(sql, params)]
 
 
 def get(reminder_id, connection=None):
@@ -109,7 +111,7 @@ def list_records(filters, calculation_date, connection=None):
         where.append("r.reminder_type=?")
         params.append(filters["reminder_type"])
     sql = f"""SELECT r.*, {item_type} item_type,
-        coalesce(b.name,pb.name) item_name, pe.plan_id,
+        coalesce(b.name,pb.name) item_name, pe.plan_id, b.package_expiry,
         coalesce(b.item_id,pe.item_id) item_id
         FROM reminder r
         LEFT JOIN item_batch b ON r.source_kind='ITEM' AND b.item_id=r.source_id
@@ -123,9 +125,14 @@ def list_records(filters, calculation_date, connection=None):
     for row in rows:
         target = {"item_id": row.pop("item_id"), "item_type": row["item_type"]}
         plan_id = row.pop("plan_id")
+        package_expiry = row.pop("package_expiry")
         if row["source_kind"] == "ENTRY":
             row["target"] = (target | {"page": "plan", "entry_id": row["source_id"], "plan_id": plan_id}
                              if plan_id is not None and row["status"] != "RESOLVED" else None)
+        elif row["reminder_type"] == "INFO" and row["status"] != "RESOLVED" and target["item_id"] is not None:
+            missing_open_period = (row["item_type"] == "MEDICINE" and row["due_date"] is None
+                                   and package_expiry >= calculation_date)
+            row["target"] = target | {"page": "itemForm", "mode": "OPEN" if missing_open_period else "edit"}
         else:
             row["target"] = target | {"page": "itemDetail"} if target["item_id"] is not None else None
     return rows

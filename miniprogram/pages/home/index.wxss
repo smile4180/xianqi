@@ -1,1 +1,16 @@
-/* 页面沿用 app.wxss 公共布局。 */
+.metric {
+  font-size: 40rpx;
+  font-weight: 600;
+  margin: 8rpx 0;
+}
+.counter-row {
+  display: flex;
+  justify-content: space-between;
+}
+.counter {
+  flex: 1;
+  text-align: center;
+}
+.counter .metric {
+  font-size: 36rpx;
+}

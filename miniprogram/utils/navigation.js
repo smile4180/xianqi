@@ -13,11 +13,18 @@ const routes = {
   events: '/pages/events/index',
 };
 const tabs = ['home', 'inventory', 'reminders', 'plan'];
+// switchTab 不接受查询串。目标页只在本次进入时读取跳转条件。
+const tabParams = {};
 
 function navigate(key, params = {}) {
   if (!routes[key]) throw new Error(`Unknown page: ${key}`);
   if (tabs.includes(key)) {
-    wx.switchTab({ url: routes[key] });
+    const target = Object.keys(params).length ? { ...params } : null;
+    tabParams[key] = target;
+    wx.switchTab({ url: routes[key], fail() {
+      if (tabParams[key] === target) delete tabParams[key];
+      wx.showToast({ title: '无法打开页面', icon: 'none' });
+    } });
     return;
   }
   const query = Object.keys(params)
@@ -27,20 +34,10 @@ function navigate(key, params = {}) {
   wx.navigateTo({ url: routes[key] + (query ? `?${query}` : '') });
 }
 
-// Tab pages cannot receive a query string through wx.switchTab.
-let pendingPlanEntry = null;
-function openPlanEntry(target) {
-  pendingPlanEntry = { plan_id: target.plan_id, entry_id: target.entry_id, item_id: target.item_id };
-  wx.switchTab({ url: routes.plan, fail() {
-    pendingPlanEntry = null;
-    wx.showToast({ title: '无法打开计划页', icon: 'none' });
-  } });
-}
-
-function takePlanEntry() {
-  const target = pendingPlanEntry;
-  pendingPlanEntry = null;
+function takeTabParams(key) {
+  const target = tabParams[key] || null;
+  delete tabParams[key];
   return target;
 }
 
-module.exports = { navigate, routes, openPlanEntry, takePlanEntry };
+module.exports = { navigate, routes, takeTabParams };

@@ -18,13 +18,24 @@ def refresh_reminders(calculation_date, connection, item_ids=None):
     conditions = []
     for batch in repo.batches(connection, calculation_date, item_ids):
         conditions.extend(item_conditions(batch, preferences, calculation_date))
-    if item_ids is None and preferences["plan_enabled"]:
-        for entry in repo.pending_entries(connection, calculation_date):
-            conditions.append({"source_kind": "ENTRY", "source_id": entry["entry_id"],
-                               "reminder_type": "PLAN", "due_date": entry["plan_date"],
-                               "message": f"{entry['name']}有待完成的食品计划"})
+    count = _sync(connection, calculation_date, conditions, repo.source_records(connection, "ITEM", item_ids))
+    if item_ids is None:
+        count += refresh_plan_reminders(calculation_date, connection)
+    return count
+
+
+def refresh_plan_reminders(calculation_date, connection):
+    entries = (repo.pending_entries(connection, calculation_date)
+               if repo.preferences(connection)["plan_enabled"] else [])
+    conditions = [{"source_kind": "ENTRY", "source_id": entry["entry_id"],
+                   "reminder_type": "PLAN", "due_date": entry["plan_date"],
+                   "message": f"{entry['name']}有待完成的食品计划"} for entry in entries]
+    return _sync(connection, calculation_date, conditions, repo.source_records(connection, "ENTRY"))
+
+
+def _sync(connection, calculation_date, conditions, previous):
     existing_by_key = {(row["source_kind"], row["source_id"], row["reminder_type"]): row
-                       for row in repo.all_records(connection, item_ids)}
+                       for row in previous}
     stamp = now()
     for value in conditions:
         value |= {"triggered_at": stamp, "triggered_date": calculation_date}

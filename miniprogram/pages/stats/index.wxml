@@ -1,4 +1,52 @@
 <view class="page">
-  <page-header title="处理统计" subtitle="回顾食品与药品的处理记录" />
-  <module-placeholder title="库存处理统计" description="按物品类型与单位查看处理数量、计划完成情况和提醒处理情况。" />
+  <page-header title="处理统计" subtitle="回顾这段时间的食用、领用与丢弃" />
+
+  <view class="card">
+    <picker mode="date" value="{{from}}" bindchange="onFrom">
+      <view class="field-row"><text>起始日</text><text>{{from}}</text></view>
+    </picker>
+    <picker mode="date" value="{{to}}" bindchange="onTo">
+      <view class="field-row"><text>结束日</text><text>{{to}}</text></view>
+    </picker>
+    <view class="tabs">
+      <button wx:for="{{types}}" wx:key="value" class="tab {{itemType === item.value ? 'active' : ''}}"
+              data-type="{{item.value}}" bindtap="changeType">{{item.label}}</button>
+    </view>
+    <picker wx:if="{{categoryOptions.length}}" range="{{categoryOptions}}" range-key="category_name"
+            value="{{categoryIndex}}" bindchange="onCategory">
+      <view class="field-row"><text>分类</text><text>{{categoryOptions[categoryIndex].category_name}}</text></view>
+    </picker>
+  </view>
+
+  <state-panel state="{{state}}" message="{{message}}" bind:retry="load" />
+
+  <block wx:if="{{state === 'idle' && view}}">
+    <view class="card">
+      <view class="muted">{{view.rangeText}}</view>
+      <view class="section-title">食品</view>
+      <view class="metric">{{view.foodText}}</view>
+    </view>
+
+    <view class="card">
+      <view class="section-title">药品（按单位分组）</view>
+      <view wx:if="{{!view.medicineGroups.length}}" class="muted">{{view.medicineText}}</view>
+      <view wx:for="{{view.medicineGroups}}" wx:key="unit" class="field-row">
+        <text>{{item.unit}}</text>
+        <text class="muted">领用 {{item.taken_quantity}} · 丢弃 {{item.discarded_quantity}}</text>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="section-title">计划执行</view>
+      <view class="metric">{{view.completionText}}　完成率 {{view.completionRate}}</view>
+      <view class="muted">{{view.skippedText}}　潜在浪费 {{view.potentialWaste}} 份</view>
+      <view class="muted">停用批次 {{view.stoppedBatchCount}} 个（不计入消耗）</view>
+    </view>
+
+    <view class="card">
+      <view class="section-title">提醒处理</view>
+      <view class="metric">{{view.reminderText}}</view>
+      <view class="muted">处理率 {{view.reminderRate}}</view>
+    </view>
+  </block>
 </view>

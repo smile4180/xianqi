@@ -41,6 +41,8 @@ def test_item_conditions_are_independent_and_threshold_is_strict(client, groups)
     assert data["counts_by_type"] == {"INFO": 2, "NEAR": 1, "EXPIRED": 1, "STOPPED": 1, "LOW_STOCK": 0, "PLAN": 0}
     info = next(r for r in data["items"] if r["source_id"] == food["item_id"] and r["reminder_type"] == "INFO")
     assert "储存说明" in info["message"]
+    assert info["target"]["mode"] == "edit"
+    assert next(r for r in data["items"] if r["source_id"] == unknown["item_id"])["target"]["mode"] == "OPEN"
 
 
 def test_snooze_validates_real_expiry_and_preserves_read_history(app, client, groups):

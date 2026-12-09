@@ -1,3 +1,1 @@
-{
-  "navigationBarTitleText": "七日计划"
-}
+{ "navigationBarTitleText": "七日计划", "enablePullDownRefresh": true }

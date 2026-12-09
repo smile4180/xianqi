@@ -11,10 +11,10 @@ bp = Blueprint("system", __name__, url_prefix="/api")
 def health():
     verify_database()
     return success({
-        "service": "xqqj", "status": "ok", "stage": "risk-reminder",
-        "implemented_modules": ["foodstock", "medicinestock", "riskeval", "remindercenter"],
+        "service": "xqqj", "status": "ok", "stage": "integrated",
+        "implemented_modules": ["foodstock", "medicinestock", "riskeval", "remindercenter", "planstats"],
         "schema_version": 1, "calculation_date": today(), "server_time": now(),
         "timezone": current_app.config["TIMEZONE"],
-        "business_modules_implemented": False,
+        "business_modules_implemented": True,
     })
 
