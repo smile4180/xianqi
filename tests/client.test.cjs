@@ -105,7 +105,8 @@ test('medicine form submits STOP once without quantity and keeps the saved recei
 
 test('food form keeps input and displays server field error for a rejected opening date', async () => {
   const page = loadPage('item-form');
-  global.wx = { request(options) {
+  const scrolls = [];
+  global.wx = { pageScrollTo({ selector }) { scrolls.push(selector); }, request(options) {
     if (options.method === 'GET') {
       options.success({ statusCode: 200, data: { ok: true, data: {
         item_id: 1, quantity: 2, calculation_date: '2026-11-04', opened_rule: 'UNKNOWN', default_opened_days: 3,
@@ -121,9 +122,68 @@ test('food form keeps input and displays server field error for a rejected openi
   page.setData({ 'form.opened_date': '2026-11-05' });
   await page.submit();
   assert.match(page.data.error, /开封日期/);
+  assert.equal(page.data.errorField, 'opened_date');
+  assert.deepEqual(scrolls, ['#field-opened_date']);
   assert.equal(page.data.form.opened_date, '2026-11-05');
   assert.equal(page.data.saved, false);
   assert.equal(page.data.busy, false);
+});
+
+test('missing food name is shown at its input and the corrected form can be saved', async () => {
+  const page = loadPage('item-form');
+  const calls = [], scrolls = [];
+  global.wx = { request(options) { calls.push(options); }, redirectTo() {},
+    pageScrollTo({ selector }) { scrolls.push(selector); } };
+  const loaded = page.onLoad({ item_type: 'FOOD' });
+  receive(calls.shift(), [{ category_id: 3, category_name: '果蔬' }]);
+  receive(calls.shift(), { calculation_date: '2026-11-04' });
+  await loaded;
+  page.category(event({}, 0));
+  page.input(event({ key: 'quantity' }, '2'));
+  page.input(event({ key: 'package_expiry' }, '2026-11-04'));
+  const rejected = page.submit();
+  const first = calls.shift();
+  first.success({ statusCode: 400, data: { ok: false, error: { field: 'name', message: '此项为必填项' } } });
+  await rejected;
+  assert.equal(page.data.errorField, 'name');
+  assert.match(page.data.error, /名称.*必填/);
+  assert.deepEqual(scrolls, ['#field-name']);
+  assert.equal(page.data.saved, false);
+  assert.equal(page.data.form.quantity, '2');
+  const markup = require('node:fs').readFileSync(require.resolve('../miniprogram/pages/item-form/index.wxml'), 'utf8');
+  const nameField = markup.match(/<label id="field-name">([\s\S]*?)<\/label>/)[1];
+  assert.match(nameField, /data-key="name"/);
+  assert.match(nameField, /wx:if="{{errorField === 'name'}}"[^>]*>{{error}}/);
+
+  page.input(event({ key: 'name' }, '牛奶'));
+  assert.equal(page.data.error, '');
+  const corrected = page.submit();
+  const second = calls.shift();
+  assert.deepEqual(second.data, { ...first.data, name: '牛奶' });
+  receive(second, { save_result: { item_id: 1 }, refresh_completed: true });
+  await corrected;
+  assert.equal(page.data.saved, true);
+});
+
+test('local quantity validation locates its field and a network error stays at form level', async () => {
+  const page = loadPage('item-form');
+  const calls = [], scrolls = [];
+  global.wx = { request(options) { calls.push(options); },
+    pageScrollTo({ selector }) { scrolls.push(selector); } };
+  page.setData({ state: 'idle', editingBatch: false, mode: 'CONSUME' });
+  page.id = 5;
+  await page.submit();
+  assert.equal(calls.length, 0);
+  assert.equal(page.data.errorField, 'quantity');
+  assert.deepEqual(scrolls, ['#field-quantity']);
+  page.input(event({ key: 'quantity' }, '1'));
+  const retry = page.submit();
+  calls[0].fail({ errMsg: 'network error' });
+  await retry;
+  assert.equal(page.data.errorField, '');
+  assert.ok(page.data.error);
+  assert.equal(page.data.form.quantity, '1');
+  assert.deepEqual(scrolls, ['#field-quantity']);
 });
 
 function event(dataset, value) { return { currentTarget: { dataset }, detail: { value } }; }

@@ -4,37 +4,91 @@
   <view wx:elif="{{saved}}" class="card">{{resultMessage}}<button bindtap="finish">查看批次</button></view>
   <block wx:else>
     <view class="card" wx:if="{{editingBatch}}">
-      <label>名称 *<input maxlength="60" data-key="name" value="{{form.name}}" bindinput="input" placeholder="包装上的名称" /></label>
-      <view>分类 *<picker range="{{groups}}" value="{{groupIndex < 0 ? 0 : groupIndex}}" range-key="category_name" bindchange="category">{{groupIndex < 0 ? '请选择分类' : groups[groupIndex].category_name}}</picker></view>
-      <label>库存数量 * {{kind === 'FOOD' ? '（份）' : ''}}<input type="number" data-key="quantity" value="{{form.quantity}}" bindinput="input" /></label>
+      <label id="field-name">
+        名称 *<input maxlength="60" data-key="name" value="{{form.name}}" bindinput="input" placeholder="包装上的名称" />
+        <text wx:if="{{errorField === 'name'}}" class="field-error">{{error}}</text>
+      </label>
+      <view id="field-category_id">
+        分类 *<picker range="{{groups}}" value="{{groupIndex < 0 ? 0 : groupIndex}}" range-key="category_name" bindchange="category">{{groupIndex < 0 ? '请选择分类' : groups[groupIndex].category_name}}</picker>
+        <text wx:if="{{errorField === 'category_id'}}" class="field-error">{{error}}</text>
+      </view>
+      <label id="field-quantity">
+        库存数量 * {{kind === 'FOOD' ? '（份）' : ''}}<input type="number" data-key="quantity" value="{{form.quantity}}" bindinput="input" />
+        <text wx:if="{{errorField === 'quantity'}}" class="field-error">{{error}}</text>
+      </label>
       <block wx:if="{{kind === 'MEDICINE'}}">
-        <label>批次单位 *<input disabled="{{mode === 'edit'}}" maxlength="10" data-key="display_unit" value="{{form.display_unit}}" bindinput="input" placeholder="例如：片、盒" /></label>
-        <label>剂型<input data-key="dosage_form" maxlength="30" value="{{form.dosage_form}}" bindinput="input" /></label>
-        <label>批号<input data-key="batch_no" maxlength="40" value="{{form.batch_no}}" bindinput="input" /></label>
-        <label>最低库存<input data-key="min_stock" type="number" value="{{form.min_stock}}" bindinput="input" /></label>
+        <label id="field-display_unit">
+          批次单位 *<input disabled="{{mode === 'edit'}}" maxlength="10" data-key="display_unit" value="{{form.display_unit}}" bindinput="input" placeholder="例如：片、盒" />
+          <text wx:if="{{errorField === 'display_unit'}}" class="field-error">{{error}}</text>
+        </label>
+        <label id="field-dosage_form">
+          剂型<input data-key="dosage_form" maxlength="30" value="{{form.dosage_form}}" bindinput="input" />
+          <text wx:if="{{errorField === 'dosage_form'}}" class="field-error">{{error}}</text>
+        </label>
+        <label id="field-batch_no">
+          批号<input data-key="batch_no" maxlength="40" value="{{form.batch_no}}" bindinput="input" />
+          <text wx:if="{{errorField === 'batch_no'}}" class="field-error">{{error}}</text>
+        </label>
+        <label id="field-min_stock">
+          最低库存<input data-key="min_stock" type="number" value="{{form.min_stock}}" bindinput="input" />
+          <text wx:if="{{errorField === 'min_stock'}}" class="field-error">{{error}}</text>
+        </label>
       </block>
-      <view>日期类别 *<picker range="{{dateNames}}" value="{{dateIndex}}" bindchange="dateKind">{{dateNames[dateIndex]}}</picker></view>
-      <view>{{dateNames[dateIndex]}}日期 *<picker mode="date" value="{{form.production_or_purchase_date}}" data-key="production_or_purchase_date" bindchange="input">{{form.production_or_purchase_date}}</picker></view>
-      <view>包装到期日 *<picker mode="date" value="{{form.package_expiry || day}}" data-key="package_expiry" bindchange="input">{{form.package_expiry || '请选择日期'}}</picker></view>
-      <label>存放位置<input maxlength="30" data-key="storage_location" value="{{form.storage_location}}" bindinput="input" /></label>
-      <label>储存说明<input maxlength="120" data-key="storage_condition" value="{{form.storage_condition}}" bindinput="input" placeholder="按包装填写" /></label>
+      <view id="field-date_kind">
+        日期类别 *<picker range="{{dateNames}}" value="{{dateIndex}}" bindchange="dateKind">{{dateNames[dateIndex]}}</picker>
+        <text wx:if="{{errorField === 'date_kind'}}" class="field-error">{{error}}</text>
+      </view>
+      <view id="field-production_or_purchase_date">
+        {{dateNames[dateIndex]}}日期 *<picker mode="date" value="{{form.production_or_purchase_date}}" data-key="production_or_purchase_date" bindchange="input">{{form.production_or_purchase_date}}</picker>
+        <text wx:if="{{errorField === 'production_or_purchase_date'}}" class="field-error">{{error}}</text>
+      </view>
+      <view id="field-package_expiry">
+        包装到期日 *<picker mode="date" value="{{form.package_expiry || day}}" data-key="package_expiry" bindchange="input">{{form.package_expiry || '请选择日期'}}</picker>
+        <text wx:if="{{errorField === 'package_expiry'}}" class="field-error">{{error}}</text>
+      </view>
+      <label id="field-storage_location">
+        存放位置<input maxlength="30" data-key="storage_location" value="{{form.storage_location}}" bindinput="input" />
+        <text wx:if="{{errorField === 'storage_location'}}" class="field-error">{{error}}</text>
+      </label>
+      <label id="field-storage_condition">
+        储存说明<input maxlength="120" data-key="storage_condition" value="{{form.storage_condition}}" bindinput="input" placeholder="按包装填写" />
+        <text wx:if="{{errorField === 'storage_condition'}}" class="field-error">{{error}}</text>
+      </label>
     </view>
     <view wx:elif="{{mode === 'OPEN'}}" class="card">
       <view>{{item.name}} · 包装到期 {{item.package_expiry}}</view>
-      <view>实际开封日期 *<picker mode="date" value="{{form.opened_date}}" start="{{item.production_or_purchase_date}}" end="{{day}}" data-key="opened_date" bindchange="input">{{form.opened_date}}</picker></view>
-      <view wx:if="{{kind === 'MEDICINE'}}">包装注明的开封规则 *<picker range="{{ruleNames}}" value="{{ruleIndex}}" bindchange="rule">{{ruleNames[ruleIndex]}}</picker></view>
+      <view id="field-opened_date">
+        实际开封日期 *<picker mode="date" value="{{form.opened_date}}" start="{{item.production_or_purchase_date}}" end="{{day}}" data-key="opened_date" bindchange="input">{{form.opened_date}}</picker>
+        <text wx:if="{{errorField === 'opened_date'}}" class="field-error">{{error}}</text>
+      </view>
+      <view id="field-opened_rule" wx:if="{{kind === 'MEDICINE'}}">
+        包装注明的开封规则 *<picker range="{{ruleNames}}" value="{{ruleIndex}}" bindchange="rule">{{ruleNames[ruleIndex]}}</picker>
+        <text wx:if="{{errorField === 'opened_rule'}}" class="field-error">{{error}}</text>
+      </view>
       <block wx:if="{{kind === 'FOOD' || form.opened_rule === 'LIMITED'}}">
-        <label>开封后期限（天）*<input type="number" data-key="opened_days" value="{{form.opened_days}}" bindinput="input" /></label>
+        <label id="field-opened_days">
+          开封后期限（天）*<input type="number" data-key="opened_days" value="{{form.opened_days}}" bindinput="input" />
+          <text wx:if="{{errorField === 'opened_days'}}" class="field-error">{{error}}</text>
+        </label>
         <button wx:if="{{kind === 'FOOD' && item.default_opened_days}}" bindtap="useDefault">采用分类默认值 {{item.default_opened_days}} 天</button>
       </block>
     </view>
     <view wx:else class="card">
       <view>{{item.name}} · 当前库存 {{item.quantity}} {{item.display_unit}}</view>
-      <label wx:if="{{mode !== 'STOP'}}">{{title}}数量（{{item.display_unit}}）*<input type="number" data-key="quantity" value="{{form.quantity}}" bindinput="input" /></label>
-      <view>发生日期 *<picker mode="date" end="{{day}}" value="{{form.occurred_date}}" data-key="occurred_date" bindchange="input">{{form.occurred_date}}</picker></view>
-      <label wx:if="{{mode === 'STOP' || mode === 'DISCARD'}}">{{title}}原因 *<input maxlength="120" data-key="reason" value="{{form.reason}}" bindinput="input" /></label>
+      <label id="field-quantity" wx:if="{{mode !== 'STOP'}}">
+        {{title}}数量（{{item.display_unit}}）*<input type="number" data-key="quantity" value="{{form.quantity}}" bindinput="input" />
+        <text wx:if="{{errorField === 'quantity'}}" class="field-error">{{error}}</text>
+      </label>
+      <view id="field-occurred_date">
+        发生日期 *<picker mode="date" end="{{day}}" value="{{form.occurred_date}}" data-key="occurred_date" bindchange="input">{{form.occurred_date}}</picker>
+        <text wx:if="{{errorField === 'occurred_date'}}" class="field-error">{{error}}</text>
+      </view>
+      <label id="field-reason" wx:if="{{mode === 'STOP' || mode === 'DISCARD'}}">
+        {{title}}原因 *<input maxlength="120" data-key="reason" value="{{form.reason}}" bindinput="input" />
+        <text wx:if="{{errorField === 'reason'}}" class="field-error">{{error}}</text>
+      </label>
     </view>
-    <view wx:if="{{error}}" class="error">{{error}}</view>
+    <view wx:if="{{error && !errorField}}" class="error">{{error}}</view>
     <button loading="{{busy}}" disabled="{{busy}}" class="primary-button" bindtap="submit">保存</button>
   </block>
 </view>
